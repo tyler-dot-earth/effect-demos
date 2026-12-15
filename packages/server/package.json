@@ -1,0 +1,20 @@
+{
+  "name": "@todos/server",
+  "private": true,
+  "type": "module",
+  "description": "The Worker: the Api, plain HTTP and OpenAPI, and MCP for agents.",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "@todos/domain": "workspace:*",
+    "@todos/presence": "workspace:*",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1",
+    "alchemy": "2.0.0-beta.88"
+  }
+}

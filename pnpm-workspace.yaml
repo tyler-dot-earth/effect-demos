@@ -1,0 +1,10 @@
+packages:
+  - packages/*
+allowBuilds:
+  esbuild: false
+  workerd: false
+patchedDependencies:
+  '@alchemy.run/domain@2.0.0-beta.88': patches/@alchemy.run__domain@2.0.0-beta.88.patch
+
+# Keep the editor patch isolated from other projects and the pnpm store.
+packageImportMethod: clone-or-copy

@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "rules": {
+    "Todos": {
+      "Todo.AListedTodoHasATitle": {
+        "kind": "invariant",
+        "source": "(todo) => !isListed(todo) || todo.title.length > 0"
+      },
+      "Todo.ARemovedTodoStaysRemoved": {
+        "kind": "transition",
+        "source": "({ before, after }) => !isRemoved(before) || isRemoved(after)"
+      },
+      "Todo.ATitleNeverChanges": {
+        "kind": "transition",
+        "source": "({ before, after }) => !isListed(before) || !isListed(after) || before.title === after.title"
+      },
+      "Todo.ANewTodoStartsUnticked": {
+        "kind": "transition",
+        "source": "({ before, after }) => !isNew(before) || !isListed(after) || !after.done"
+      },
+      "Todo.OnlyMarkTodoTicks": {
+        "kind": "transition",
+        "source": "({ before, after, command }) =>\n      Predicate.isTagged(command, \"MarkTodo\") || !isListed(before) || !isListed(after) || before.done === after.done"
+      },
+      "Todo.MarkTodoDoesWhatItSays": {
+        "kind": "transition",
+        "source": "({ after, command }) =>\n      !Predicate.isTagged(command, \"MarkTodo\") || (isListed(after) && after.done === command.done)"
+      },
+      "Todos.TheListShowsOnlyRealTodos": {
+        "kind": "model invariant",
+        "source": "(model) =>\n      model.TodoList.every((list) =>\n        list.state.todos.every((item) =>\n          model.Todo.some((todo) =>\n            todo.id === item.id && isListed(todo.state) &&\n            todo.state.title === item.title && todo.state.done === item.done\n          )\n        )\n      )"
+      },
+      "Todos.EveryTodoIsOnTheListOnce": {
+        "kind": "model invariant",
+        "source": "(model) =>\n      model.Todo.every((todo) =>\n        !isListed(todo.state) ||\n        model.TodoList.flatMap((list) => list.state.todos).filter((item) => item.id === todo.id).length === 1\n      )"
+      },
+      "Todos.ATodoCanBeTickedOff": {
+        "kind": "sometimes",
+        "source": "(model) => model.Todo.some((todo) => isListed(todo.state) && todo.state.done)"
+      },
+      "Todos.TheListCanHoldTwoTodos": {
+        "kind": "sometimes",
+        "source": "(model) => model.TodoList.some((list) => list.state.todos.length === 2)"
+      },
+      "Todo.ClearingSparesUntickedTodos": {
+        "kind": "transition",
+        "source": "({ before, after, command }) =>\n      !Predicate.isTagged(command, \"ClearTodo\") || !isListed(before) || before.done || isListed(after)"
+      },
+      "Todos.NothingStaysTickedOff": {
+        "kind": "eventually",
+        "source": "(model) => model.Todo.every((todo) => !isListed(todo.state) || !todo.state.done)"
+      },
+      "Todos.EveryChangeReachesTheHistory": {
+        "kind": "model invariant",
+        "source": "(model) =>\n      model.History.length ===\n        model.Todo.flatMap((todo) => todo.events).filter((event) =>\n        // Answers and lapses aren't changes: how the offer ended is.\n        event._tag !== \"OfferAnswered\" && event._tag !== \"OfferLapsed\"\n      ).reduce((count, event) => count + (event._tag === \"TodoMoved\" ? 2 : 1), 0)"
+      },
+      "Todo.NobodyIsOfferedTheirOwnTodo": {
+        "kind": "invariant",
+        "source": "(todo) => !isListed(todo) || todo.offer === null || todo.offer.to !== todo.owner"
+      },
+      "Todo.AnOfferedTodoIsUnticked": {
+        "kind": "invariant",
+        "source": "(todo) => !isListed(todo) || todo.offer === null || !todo.done"
+      },
+      "Todo.OnlyAHandOverChangesTheOwner": {
+        "kind": "transition",
+        "source": "({ before, after, command }) =>\n      Predicate.isTagged(command, \"SettleOffer\") || !isListed(before) || !isListed(after) ||\n      before.owner === after.owner"
+      },
+      "Todo.AnOfferedTodoStaysPut": {
+        "kind": "transition",
+        "source": "({ before, after }) =>\n      !isOffered(before) || isListed(after) && isListed(before) && after.done === before.done"
+      },
+      "Todos.TheListKnowsWhoseItIs": {
+        "kind": "model invariant",
+        "source": "(model) =>\n      model.TodoList.every((list) =>\n        list.state.todos.every((item) =>\n          model.Todo.some((todo) =>\n            todo.id === item.id && isListed(todo.state) && todo.state.owner === item.owner &&\n            (todo.state.offer?.to ?? null) === item.offeredTo\n          )\n        )\n      )"
+      },
+      "Todos.EveryOfferIsSettled": {
+        "kind": "eventually",
+        "source": "(model) => model.Todo.every((todo) => !isListed(todo.state) || todo.state.offer === null)"
+      },
+      "Todos.ATodoCanChangeHands": {
+        "kind": "sometimes",
+        "source": "(model) => model.Todo.some((todo) => todo.events.some((event) => event._tag === \"TodoHandedOver\"))"
+      },
+      "Todo.AListedOwnerBelongsToTheList": {
+        "kind": "invariant",
+        "source": "(todo) => !isListed(todo) || isMember(listOf(todo), todo.owner)"
+      },
+      "Todo.AnOfferTargetsAListMember": {
+        "kind": "invariant",
+        "source": "(todo) => !isListed(todo) || todo.offer === null || isMember(listOf(todo), todo.offer.to)"
+      },
+      "Todo.OnlyMoveChangesTheList": {
+        "kind": "transition",
+        "source": "({ before, after, command }) => Predicate.isTagged(command, \"MoveTodo\") || !isListed(before) || !isListed(after) || listOf(before) === listOf(after)"
+      },
+      "Todo.AnOfferKeepsItsList": {
+        "kind": "transition",
+        "source": "({ before, after }) => !isOffered(before) || isListed(before) && isListed(after) && listOf(before) === listOf(after)"
+      },
+      "Todos.EachTodoIsInItsCurrentList": {
+        "kind": "model invariant",
+        "source": "(model) => model.TodoList.every(list => list.state.todos.every(item => model.Todo.some(todo => todo.id === item.id && isListed(todo.state) && listOf(todo.state) === list.id)))"
+      }
+    }
+  }
+}

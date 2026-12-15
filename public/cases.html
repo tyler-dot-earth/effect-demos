@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Cases · effect todos</title>
+    <link rel="stylesheet" href="/style.css">
+    <style>
+      #cases { max-width: 76rem; margin: auto; padding: 0 clamp(1rem, 4vw, 3rem) 3rem; }
+      .case-navigation { max-width: 76rem; padding: 1.5rem clamp(1rem, 4vw, 3rem) 0; }
+      .case-navigation h1 { font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -.035em; }
+      .case-navigation p { max-width: 65ch; }
+      .cases-explainer { color: var(--muted); font-size: .9rem; }
+      .case-group { margin-top: 2rem; }
+      .case-group > h2 { margin: 0; font-size: 1.2rem; }
+      .case-group > p { margin: .35rem 0 1rem; color: var(--muted); font-size: .9rem; }
+      .case-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: .5rem 1.5rem; align-items: start; }
+      .case-card { min-width: 0; border-bottom: 1px solid var(--line); }
+      .case-card[open] { border: 1px solid var(--line); border-radius: .75rem; background: var(--surface); }
+      .case-card > summary { padding: .8rem; cursor: pointer; }
+      .case-card h3 { display: inline; font-size: 1rem; font-weight: 600; }
+      .case-description { display: block; color: var(--muted); font-size: .85rem; margin-top: .3rem; }
+      .case-view { padding: 0 1rem 1rem; }
+      .case-source { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
+
+      /* Interactive labs share only presentation, never worlds or stores. */
+      #cases.lab-host { display: block; max-width: none; padding: 0; }
+      #cases.lab-host .lab-page { width: 100%; max-width: 70rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 3rem) 4rem; line-height: 1.55; }
+      .lab-page .lab-intro { margin-bottom: 1.5rem; }
+      .lab-page .lab-title-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem; }
+      .lab-page h1 { font-size: clamp(2rem, 5vw, 2.8rem); line-height: 1.15; letter-spacing: -.035em; }
+      .lab-page h2 { font-size: 1.2rem; line-height: 1.3; margin: 0 0 .6rem; }
+      .lab-page h3 { font-size: 1rem; margin: 1rem 0 .4rem; }
+      .lab-page p { margin: .5rem 0; max-width: 68ch; }
+      .lab-page .lab-lead { font-size: 1.15rem; margin-top: .85rem; }
+      .lab-page .lab-note, .lab-page .lab-muted { color: var(--muted); font-size: .9rem; }
+      .lab-page .lab-eyebrow { color: var(--muted); font-size: .75rem; font-weight: 650; letter-spacing: .08em; margin: 0 0 .5rem; }
+      .lab-page .lab-card { min-width: 0; border: 1px solid var(--line); border-radius: .85rem; padding: 1.4rem; background: var(--surface); }
+      .lab-page .lab-guidance { font-weight: 550; }
+      .lab-page button { min-height: 2.75rem; border-radius: .5rem; }
+      .lab-page .lab-primary { background: var(--accent); color: var(--background); border-color: var(--accent); font-weight: 600; }
+      #cases .retry-add { max-width: 100%; overflow-wrap: anywhere; white-space: normal; margin-bottom: .75rem; }
+      .lab-page .lab-reset { font-size: .85rem; font-weight: 400; background: transparent; border-color: transparent; padding-inline: .4rem; }
+      .lab-page .lab-reset:hover { border-color: var(--line); }
+      .lab-page :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+      .lab-page .lab-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; margin-top: 1.25rem; }
+      .lab-page .lab-details { border-top: 1px solid var(--line); padding-top: .4rem; margin-top: 1.25rem; min-width: 0; }
+      .lab-page .lab-details > summary { cursor: pointer; padding: .65rem 0; font-weight: 550; }
+      .lab-page .lab-details[open] > summary { margin-bottom: .5rem; }
+      .lab-page small { display: block; }
+      .lab-page code, .lab-page pre { font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .lab-page pre { max-height: 24rem; overflow: auto; }
+      .lab-page textarea { width: 100%; min-width: 0; resize: vertical; font: .85rem/1.5 ui-monospace, monospace; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; padding: .65rem; }
+      .lab-page .atom-start { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .lab-page .atom-start > button { flex-shrink: 0; }
+      .lab-page .atom-count { border-bottom: 1px solid var(--line); padding: .6rem 0 1rem; }
+      .lab-page .atom-count > p { font-size: 1.6rem; font-weight: 600; margin: .2rem 0 0; }
+      .lab-page .atom-held li { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+      .lab-page .atom-held li > div { flex: 1 1 8rem; min-width: 0; }
+      .lab-page .chaos-controls { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+      .lab-page .chaos-controls > div { min-width: 0; }
+      .lab-page .chaos-controls input { width: 9rem; }
+      .lab-page .chaos-trace { max-height: 20rem; overflow: auto; }
+      .lab-page .chaos-trace li { align-items: start; }
+      .lab-page .chaos-trace small { flex: 0 0 4rem; }
+      .lab-page .chaos-trace code { flex: 1 1 12rem; }
+      .lab-page .handoff-start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.5rem; align-items: center; }
+      .lab-page .handoff-form { display: flex; flex-direction: column; gap: .65rem; align-items: start; }
+      .lab-page .handoff-form > div { width: 100%; }
+      .lab-page .handoff-form label { display: block; margin-bottom: .35rem; font-size: .85rem; }
+      .lab-page .handoff-form input { width: 100%; min-height: 2.75rem; }
+      .lab-page .inbox-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin: 1.25rem 0; }
+      .lab-page .inbox { border-top: 3px solid var(--accent); }
+      .lab-page .inbox-naive { border-top-color: var(--muted); }
+      .lab-page .inbox-empty { color: var(--muted); padding-block: .6rem; }
+      .lab-page .inbox li { display: block; }
+      .lab-page .inbox li:last-child { border-bottom: 0; }
+      .lab-page .inbox li > span { font-weight: 550; }
+      .lab-page .handoff-offers > li { display: block; margin-top: 1rem; }
+      .lab-page .handoff-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+      .lab-page .chaos-first-step { border-left: 3px solid var(--accent); padding: .2rem 1rem; margin-bottom: 1.25rem; }
+      .lab-page .chaos-scenarios > li { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+      .lab-page .chaos-scenarios p { color: var(--muted); font-size: .9rem; margin: .25rem 0; }
+      .lab-page .chaos-fault-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+      .lab-page .chaos-armed { overflow-wrap: anywhere; font: .85rem/1.5 ui-monospace, monospace; }
+      .lab-page .chaos-held > ul > li { display: block; }
+      .lab-page .chaos-held .chaos-controls { margin-top: .6rem; }
+      .lab-page .chaos-identity { margin-top: .5rem; font-size: .8rem; color: var(--muted); }
+      .lab-page .chaos-identity summary { cursor: pointer; }
+      .lab-page .chaos-saved li { align-items: baseline; justify-content: space-between; }
+      .lab-page .chaos-controls label { font-size: .85rem; }
+      .lab-page .chaos-controls > div > label { display: block; margin-bottom: .3rem; }
+      .lab-page .handoff-offers > li:first-child { margin-top: 0; }
+      .lab-page .session-info p, .lab-page .query-status p { margin: 0; }
+      .lab-page button.todo-check { min-height: 2rem; padding: .1rem .4rem; }
+      @media (max-width: 52rem) {
+        .lab-page .lab-split { grid-template-columns: minmax(0, 1fr); }
+        .lab-page .atom-start { align-items: start; flex-direction: column; }
+        .lab-page .handoff-start { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+      }
+      @media (max-width: 35rem) {
+        .lab-page .lab-card { padding: 1.1rem; }
+        .lab-page .chaos-scenarios > li { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+        .lab-page .inbox-comparison { grid-template-columns: minmax(0, 1fr); }
+      }
+
+      /* This composition belongs only to the two-device EventLog lab. */
+      #cases.eventlog-host { display: block; padding: 0; }
+      #cases.eventlog-host .eventlog-lab {
+        --ev-soft: #eef3f8; --ev-card: #fff; --ev-muted: #526376; --ev-border: #d1dce6;
+        --ev-blue: #246998; --ev-violet: #7551a4;
+        width: 100%; max-width: 70rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 3rem) 4rem;
+        font-size: 1rem; line-height: 1.55;
+      }
+      #cases.eventlog-host .eventlog-lab section { padding: 1.5rem; border: 1px solid var(--ev-border); border-radius: 1rem; }
+      #cases.eventlog-host .eventlog-lab h2 { font: 600 1.2rem/1.35 system-ui, sans-serif; opacity: 1; margin: 0; }
+      #cases.eventlog-host .eventlog-lab h3 { font-size: 1.05rem; margin: 0 0 1rem; }
+      #cases.eventlog-host .eventlog-lab p { margin: 0.5rem 0; }
+      #cases.eventlog-host .eventlog-lab button { min-height: 2.75rem; border-radius: 0.55rem; padding: 0.55rem 0.85rem; font-weight: 550; }
+      #cases.eventlog-host .eventlog-lab :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+      #cases.eventlog-host .ev-topbar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 2rem; }
+      #cases.eventlog-host .ev-topbar a { font-size: 0.95rem; text-decoration: none; }
+      #cases.eventlog-host .eventlog-lab .ev-reset { font-size: 0.9rem; font-weight: 400; background: transparent; }
+      #cases.eventlog-host .ev-intro { max-width: 42rem; margin-bottom: 1.5rem; }
+      #cases.eventlog-host .ev-intro h1 { font-size: clamp(1.9rem, 5vw, 2.8rem); letter-spacing: -0.035em; line-height: 1.15; }
+      #cases.eventlog-host .ev-intro > p:last-child { color: var(--ev-muted); font-size: 1.1rem; margin-top: 0.9rem; }
+      #cases.eventlog-host .eventlog-lab .ev-eyebrow { color: var(--ev-muted); font-size: 0.75rem; font-weight: 650; letter-spacing: 0.12em; margin-bottom: 0.65rem; }
+      #cases.eventlog-host .ev-start { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: 0.9rem 1.2rem; border: 1px solid var(--ev-border); background: var(--ev-card); border-radius: 0.75rem; }
+      #cases.eventlog-host .ev-start > span, #cases.eventlog-host .ev-start small { font-size: 0.85rem; color: var(--ev-muted); }
+      #cases.eventlog-host .ev-start small { margin-left: auto; }
+      #cases.eventlog-host .ev-task { min-width: 0; display: flex; gap: 0.75rem; align-items: center; font-weight: 550; overflow-wrap: anywhere; }
+      #cases.eventlog-host .ev-task-mark { width: 1.25rem; height: 1.25rem; flex: 0 0 1.25rem; border: 1.5px solid var(--ev-muted); border-radius: 0.25rem; display: inline-grid; place-items: center; line-height: 1; font-size: 0.85rem; }
+      #cases.eventlog-host .ev-task-mark[data-done="true"] { background: var(--accent); border-color: var(--accent); color: var(--background); }
+      #cases.eventlog-host .ev-task > span:not(.ev-task-mark)[data-done="true"], #cases.eventlog-host .ev-editable-task > span[data-done="true"] { text-decoration: line-through; color: var(--ev-muted); }
+      #cases.eventlog-host .ev-action { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; margin: 1.5rem 0; }
+      #cases.eventlog-host .ev-action > div { max-width: 42rem; }
+      #cases.eventlog-host .ev-action p:last-child { color: var(--ev-muted); font-size: 0.95rem; }
+      #cases.eventlog-host .eventlog-lab .ev-step { font-weight: 650; }
+      #cases.eventlog-host .eventlog-lab .ev-primary { background: var(--accent); color: var(--background); border-color: var(--accent); flex-shrink: 0; padding-inline: 1.4rem; }
+      #cases.eventlog-host .ev-devices, #cases.eventlog-host .ev-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+      #cases.eventlog-host .ev-device { min-width: 0; background: var(--ev-card); --device: var(--ev-blue); border-top: 3px solid var(--device); }
+      #cases.eventlog-host .ev-device-B { --device: var(--ev-violet); }
+      #cases.eventlog-host .ev-device-heading { display: flex; gap: 1rem; align-items: center; margin-bottom: 1.25rem; }
+      #cases.eventlog-host .ev-icon { position: relative; width: 3rem; height: 3rem; flex-shrink: 0; color: var(--device); }
+      #cases.eventlog-host .ev-icon::before, #cases.eventlog-host .ev-icon::after { position: absolute; content: ""; }
+      #cases.eventlog-host .ev-icon-A::before { inset: 0.5rem 0.2rem 0.65rem; border: 2px solid currentColor; border-radius: 0.25rem; }
+      #cases.eventlog-host .ev-icon-A::after { left: 0; right: 0; bottom: 0.25rem; height: 0.2rem; border-radius: 1rem; background: currentColor; }
+      #cases.eventlog-host .ev-icon-B::before { inset: 0.1rem 0.65rem; border: 2px solid currentColor; border-radius: 0.45rem; }
+      #cases.eventlog-host .ev-icon-B::after { left: 1.2rem; right: 1.2rem; bottom: 0.45rem; height: 0.15rem; border-radius: 1rem; background: currentColor; }
+      #cases.eventlog-host .ev-editable-task { padding: 1rem; border-radius: 0.65rem; background: var(--ev-soft); align-items: center; margin: 0; min-height: 4.5rem; font-size: 1.1rem; font-weight: 550; }
+      #cases.eventlog-host .eventlog-lab .ev-editable-task [role="checkbox"] { width: 1.8rem; height: 1.8rem; min-height: 1.8rem; flex: 0 0 1.8rem; padding: 0; background: var(--ev-card); border: 1.5px solid var(--device); color: var(--device); display: grid; place-items: center; }
+      #cases.eventlog-host .ev-editable-task [role="checkbox"][aria-checked="true"] { background: var(--device); color: var(--ev-card); }
+      #cases.eventlog-host .ev-changes { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.8rem 0 1.1rem; min-height: 1.5rem; font-size: 0.8rem; color: var(--ev-muted); }
+      #cases.eventlog-host .ev-changes span { border: 1px solid var(--ev-border); border-radius: 2rem; padding: 0.1rem 0.6rem; }
+      #cases.eventlog-host .ev-title-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.65rem; align-items: end; }
+      #cases.eventlog-host .ev-title-form > div { min-width: 0; }
+      #cases.eventlog-host .ev-title-form label { font-size: 0.85rem; color: var(--ev-muted); display: block; margin-bottom: 0.4rem; }
+      #cases.eventlog-host .ev-title-form input { width: 100%; min-height: 2.75rem; }
+      #cases.eventlog-host .ev-title-form button { font-size: 0.85rem; }
+      #cases.eventlog-host .eventlog-lab .ev-draft-status { font-size: 0.8rem; color: var(--ev-muted); margin-top: 0.65rem; }
+      #cases.eventlog-host .eventlog-lab .ev-link-button { border: 0; background: transparent; text-decoration: underline; font-size: 0.85rem; padding-left: 0; }
+      #cases.eventlog-host .ev-comparison { margin: 0 0 1.5rem; background: var(--ev-card); }
+      #cases.eventlog-host .ev-results { margin-top: 1.1rem; }
+      #cases.eventlog-host .ev-result { min-width: 0; background: var(--ev-soft); border-radius: 0.75rem; padding: 1.2rem; }
+      #cases.eventlog-host .ev-result p { font-size: 0.9rem; color: var(--ev-muted); margin-top: 1rem; }
+      #cases.eventlog-host .ev-result-fields { border: 1px solid var(--ev-border); }
+      #cases.eventlog-host .ev-details { margin-top: 1.5rem; color: var(--ev-muted); border-top: 1px solid var(--ev-border); padding-top: 0.5rem; }
+      #cases.eventlog-host .eventlog-lab summary { padding: 0.8rem 0; cursor: pointer; font-weight: 550; }
+      #cases.eventlog-host .eventlog-lab details p { max-width: 65ch; }
+      #cases.eventlog-host .eventlog-lab pre { max-width: 100%; max-height: 26rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8rem; }
+      #cases.eventlog-host .ev-order { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+      #cases.eventlog-host .ev-order [aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--accent); }
+      @media (prefers-color-scheme: dark) {
+        #cases.eventlog-host .eventlog-lab { --ev-soft: #252f3b; --ev-card: #1d2630; --ev-muted: #bdc9d7; --ev-border: #435264; --ev-blue: #83bfe8; --ev-violet: #c2a5ec; }
+      }
+      @media (max-width: 50rem) {
+        #cases.eventlog-host .ev-devices, #cases.eventlog-host .ev-results { grid-template-columns: minmax(0, 1fr); }
+        #cases.eventlog-host .ev-action { align-items: start; flex-direction: column; gap: 0.75rem; }
+        #cases.eventlog-host .ev-start small { flex-basis: 100%; margin-left: 0; }
+      }
+      @media (max-width: 35rem) {
+        #cases.eventlog-host .eventlog-lab section { padding: 1.1rem; }
+        #cases.eventlog-host .ev-title-form { grid-template-columns: minmax(0, 1fr); }
+        #cases.eventlog-host .ev-topbar { margin-bottom: 1.5rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="cases"></div>
+    <script type="module" src="/cases.js"></script>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "@todos/ui",
+  "private": true,
+  "type": "module",
+  "description": "The web and terminal UIs, from one set of components, and their case gallery.",
+  "exports": {
+    "./*": "./src/*"
+  },
+  "dependencies": {
+    "@alchemy.run/domain": "2.0.0-beta.88",
+    "@effect/platform-node": "4.2.1",
+    "@effect/ui-devtools": "4.2.1",
+    "@effect/ui-opentui": "4.2.1",
+    "@opentui/core": "0.9.17",
+    "@todos/domain": "workspace:*",
+    "@todos/presence": "workspace:*",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1"
+  }
+}

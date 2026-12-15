@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "nodenext",
+    "strict": true,
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "includeSuggestionsInTsc": false,
+        "ignoreEffectWarningsInTscExitCode": false,
+        // This demo intentionally exercises experimental UI and unstable APIs.
+        "diagnosticSeverity": {
+          "experimentalApiUsage": "suggestion",
+          "unstableApiUsage": "suggestion"
+        }
+      }
+    ],
+    // Some dependencies ship type declarations that don't pass strict checks.
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": ["node"],
+    // Effect UI needs this, and DOM types for the browser view.
+    "exactOptionalPropertyTypes": true,
+    "lib": ["esnext", "dom", "dom.iterable"],
+    // Node runs these files directly by stripping the types, so only allow
+    // syntax that can be erased, and import files by their real .ts names.
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["packages/*/src", "packages/*/test", "test/*.test.ts", "alchemy.run.ts", "vitest.config.ts"]
+}

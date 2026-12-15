@@ -1,0 +1,15 @@
+import { Schema } from "effect"
+import { ListId } from "./List.ts"
+// Not in the Api: the HandOffs policy schedules it for a day after the offer.
+// It never refuses. If the offer was answered by then, it does nothing.
+import * as Domain from "@alchemy.run/domain"
+import { HandOffId } from "./HandOff.id.ts"
+import { Title } from "./Title.ts"
+import { TodoId } from "./Todo.id.ts"
+
+export class OfferLapsed extends Domain.Event("OfferLapsed", { list: Schema.optionalKey(ListId), handOff: HandOffId, title: Title }) {}
+
+export class ExpireOffer extends Domain.Command("ExpireOffer", {
+  input: { id: TodoId, handOff: HandOffId },
+  events: [OfferLapsed]
+}, { description: "Give up on an offer nobody answered." }) {}

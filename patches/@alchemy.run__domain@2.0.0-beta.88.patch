@@ -1,0 +1,24 @@
+diff --git a/lib/Prove/internal/Source.js b/lib/Prove/internal/Source.js
+index 1512744872d676f9d2721b405792c320953ed702..7e1cfa5dd38cc0d7a122101bab3850ef6320d086 100644
+--- a/lib/Prove/internal/Source.js
++++ b/lib/Prove/internal/Source.js
+@@ -35,6 +35,7 @@ const identityOf = (value) => {
+         "policyName",
+         "sagaName",
+         "viewName",
++        "projectionName",
+         "tag",
+     ])
+         if (typeof cls[key] === "string")
+diff --git a/src/Prove/internal/Source.ts b/src/Prove/internal/Source.ts
+index 649dc09a259f09518a4a8e0b034b0e509614296f..6e69a5ca3dccaa4333bf1ac490fa3d02bc7c4812 100644
+--- a/src/Prove/internal/Source.ts
++++ b/src/Prove/internal/Source.ts
+@@ -85,6 +85,7 @@ const identityOf = (value: unknown): string | undefined => {
+     "policyName",
+     "sagaName",
+     "viewName",
++    "projectionName",
+     "tag",
+   ])
+     if (typeof cls[key] === "string") return `${key} ${cls[key]}`;

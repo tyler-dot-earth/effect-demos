@@ -1,0 +1,15 @@
+node_modules/
+.alchemy/
+public/web.js
+public/cases.js
+public/index.html
+public/index.html.tmp
+
+.direnv/
+
+# Local credentials for the development server and Cloudflare
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
