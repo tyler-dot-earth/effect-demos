@@ -1870,3 +1870,15 @@ The heading/docs remain ahead of changing content without freezing its height.
 - [Local development](https://alchemy.run/environments/local-development/)
 - [Effect HttpApi](https://effect.website/docs/v4/api/effect/http-api/HttpApi)
 - Longer guides ship with the packages, in `node_modules/@alchemy.run/domain/skills/` and `node_modules/effect/ai-docs/src/`
+
+## Alchemy attribution
+
+The [Alchemy Domain skill](.claude/skills/alchemy-domain/SKILL.md) is an unchanged
+copy from [Alchemy at `7a86cceaf`](https://github.com/alchemy-run/alchemy/tree/7a86cceafbaecf9837326e7d4c06f10772e851fc/packages/domain/skills/alchemy-domain).
+The [local patch](patches/@alchemy.run__domain@2.0.0-beta.88.patch) adds
+`projectionName` to the prover’s identity lookup in `@alchemy.run/domain` beta.88.
+
+Alchemy is copyright 2026 Functionless Corp. and licensed under the
+[Apache License 2.0](third_party/alchemy/LICENSE).
+See its [notice](third_party/alchemy/NOTICE) and
+[third-party licenses](third_party/alchemy/THIRD_PARTY_LICENSES.md).
