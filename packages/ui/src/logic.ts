@@ -130,8 +130,8 @@ export const TodoMessage = UiSchema.TaggedEnum({
   ChangedWatching: { watching: Schema.NullOr(Watching) }
 })
 
-type WriteFailure =
-  | typeof TodosUi.AddTodo.error.Type
+// Add keeps its full failure and retry identity. Other writes produce a notice.
+type NonAddFailure =
   | typeof TodosUi.MoveTodo.error.Type
   | typeof TodosUi.MarkTodo.error.Type
   | typeof TodosUi.RemoveTodo.error.Type
@@ -139,7 +139,10 @@ type WriteFailure =
   | typeof TodosUi.AnswerOffer.error.Type
 
 // Every way the domain can say no.
-export type Rejection = Extract<WriteFailure, { readonly _tag: "Rejected" }>["rejection"]
+export type Rejection = Extract<
+  NonAddFailure | typeof TodosUi.AddTodo.error.Type,
+  { readonly _tag: "Rejected" }
+>["rejection"]
 
 // What to tell the user. The compiler makes sure every problem has a sentence.
 export const explainProblem = (problem: Problem) =>
@@ -158,13 +161,17 @@ export const explainProblem = (problem: Problem) =>
   })
 
 // A new rejection in the domain won't compile here until Problem has it.
-const problemOf = (failure: WriteFailure): Problem =>
-  failure._tag === "Rejected" ? failure.rejection : new NoAnswer()
+const problemOf = (failure: NonAddFailure): Problem =>
+  Match.valueTags(failure, {
+    Rejected: ({ rejection }) => rejection,
+    Denied: ({ error }) => error,
+    Unknown: () => new NoAnswer()
+  })
 
 // A successful write needs no refetch: the change comes back on the live view.
 const outcome = (list: ListId) => ({
   onSuccess: () => TodoMessage.SucceededWrite({ list }),
-  onFailure: (failure: WriteFailure) =>
+  onFailure: (failure: NonAddFailure) =>
     TodoMessage.FailedWrite({ list, problem: problemOf(failure) })
 })
 

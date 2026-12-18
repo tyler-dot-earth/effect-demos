@@ -4,7 +4,8 @@ import { Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { TodoId } from "@todos/domain/Todo.id.ts"
-import { work } from "@todos/domain/List.ts"
+import { home, work } from "@todos/domain/List.ts"
+import { Unauthorized } from "@todos/domain/Session.middleware.ts"
 import { NotYours } from "@todos/domain/NotYours.rejection.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 import { AppRoute } from "../src/logic.ts"
@@ -70,3 +71,57 @@ it.effect("a late Home optimistic refusal never patches Work or surfaces its err
     assert.strictEqual((yield* original.TodoList.get(work))?.todos[0]?.done, false)
   }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })]))
 )
+
+for (const failure of ["denied", "unknown"] as const) {
+  it.effect(
+    "a " + failure + " Mark rolls back its optimistic check and shows the actual response",
+    () =>
+      Effect.gen(function* () {
+        const context = yield* Layer.build(UiInMemory("web"))
+        const original = Context.get(context, TodosApi.Client)
+        const id = TodoId.make("refused-mark")
+        yield* original.AddTodo({ id, title: "Keep unchecked" }, { consistency: "strong" })
+        const gate = yield* Deferred.make<void>()
+
+        const response =
+          failure === "denied"
+            ? Effect.fail(new Unauthorized())
+            : Effect.die("response lost at the boundary")
+
+        const boundary = Layer.succeed(TodosApi.Client, {
+          ...original,
+          MarkTodo: () => Deferred.await(gate).pipe(Effect.andThen(response))
+        }).pipe(Layer.provideMerge(Layer.succeedContext(context)))
+
+        const play = yield* HtmlPlay.make(WebTodos.pipe(Component.provide(boundary)), propsAs(sam))
+        const checkbox = HtmlLocator.role("checkbox", { name: "Keep unchecked" })
+        yield* play.expect(checkbox).toBeChecked(false)
+        yield* play.click(checkbox)
+        yield* play.expect(checkbox).toBeChecked(true)
+        yield* Deferred.succeed(gate, undefined)
+        yield* play.expect(checkbox).toBeChecked(false)
+
+        const message =
+          failure === "denied" ? "the server doesn't know who you are" : "no answer from the server"
+
+        yield* play.expect(Locator.text(message)).toExist()
+        yield* play
+          .expect(
+            Locator.text(
+              failure === "denied"
+                ? "no answer from the server"
+                : "the server doesn't know who you are"
+            )
+          )
+          .toHaveCount(0)
+        assert.strictEqual((yield* original.TodoList.get(home))?.todos[0]?.done, false)
+        assert.deepStrictEqual(
+          (yield* original.RecentHistory({})).entries.map((row) => row.change),
+          ["added"]
+        )
+      }).pipe(
+        Effect.scoped,
+        Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })])
+      )
+  )
+}
