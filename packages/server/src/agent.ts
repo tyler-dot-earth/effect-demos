@@ -5,7 +5,7 @@
 //   POST /mcp            any MCP client, signed in by its x-todo-actor header
 //   toolsFor("sam")      an agent inside this process, acting as sam
 //   pnpm todo api …      the same calls from a shell, JSON in and out
-import * as DomainAi from "@alchemy.run/domain/Ai"
+import { toMcp, toToolkit } from "@alchemy.run/domain/Ai"
 import { Effect, Layer } from "effect"
 import { McpProtocol, McpServer } from "effect/ai"
 import type { Actor } from "@todos/domain/Actor.ts"
@@ -26,7 +26,7 @@ export const agentCalls = [
 // Each tool call carries the MCP request's own headers to the Session
 // middleware, so an agent is refused exactly where a person would be.
 // Request-scoped: a Worker can't keep a server running between requests.
-export const TodosMcp = DomainAi.toMcp(TodosApi, { expose: agentCalls }).pipe(
+export const TodosMcp = toMcp(TodosApi, { expose: agentCalls }).pipe(
   Layer.provide(
     McpServer.layerHttpRequestScoped({
       name: "todos",
@@ -42,7 +42,7 @@ export const TodosMcp = DomainAi.toMcp(TodosApi, { expose: agentCalls }).pipe(
 
 // For an agent in the app (LanguageModel.generateText({ toolkit })), as `me`.
 export const toolsFor = (me: Actor) =>
-  DomainAi.toToolkit(TodosApi, {
+  toToolkit(TodosApi, {
     expose: agentCalls,
     headers: Effect.succeed({ [actorHeader]: me })
   })

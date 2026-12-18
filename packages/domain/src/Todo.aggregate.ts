@@ -9,7 +9,7 @@ import { MoveTodo, TodoMoved } from "./MoveTodo.command.ts"
 // database, no HTTP, no clock. evolve is pure.
 // Each event carries what decide knew (the title, who), so whoever reads it
 // later never has to look anything up.
-import * as Domain from "@alchemy.run/domain"
+import { Aggregate } from "@alchemy.run/domain"
 import { Data, Effect, Optic, pipe, Predicate, Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { AddTodo, TodoAdded, TodoIdTaken } from "./AddTodo.command.ts"
@@ -95,7 +95,7 @@ const me = Effect.gen(function* () {
   return (yield* CurrentActor).name
 })
 
-export class Todo extends Domain.Aggregate("Todo", {
+export class Todo extends Aggregate("Todo", {
   id: TodoId,
   state: TodoState,
   initial: State.New(),

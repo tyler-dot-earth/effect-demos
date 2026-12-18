@@ -5,7 +5,7 @@
 //   Reached   something that must be possible is
 //
 // `pnpm prove` prints the report.
-import * as Verify from "@alchemy.run/domain/Verify"
+import { model as verifyModel, render as renderReport } from "@alchemy.run/domain/Verify"
 import { NodeServices } from "@effect/platform-node"
 import { it } from "@effect/vitest"
 import { Effect } from "effect"
@@ -16,7 +16,7 @@ import { modelStory } from "../src/testing.ts"
 it.effect(
   "the todos keep their rules",
   () =>
-    Verify.model(Todos, {
+    verifyModel(Todos, {
       apis: [TodosApi],
       // Replays what the search finds on the real model, to check it read it right.
       story: modelStory(),
@@ -47,8 +47,8 @@ it.effect(
       // No quietly weakening a rule either: this file remembers how each one reads.
       lock: "./Todos.lock.json"
     }).pipe(
-      // Plain console.log: a test's Effect Console keeps what it's given to itself.
-      Effect.tap((report) => Effect.sync(() => console.log(Verify.render(report)))),
+      // Write the proof report to stdout even when the test captures Effect Console.
+      Effect.tap((report) => Effect.sync(() => process.stdout.write(renderReport(report) + "\n"))),
       Effect.provide(NodeServices.layer)
     ),
   1_800_000

@@ -25,8 +25,7 @@ const schema = EventLog.schema(Events)
 
 type DraftEdit =
   | { readonly event: "DraftWhole"; readonly payload: typeof Draft.Type }
-  | ReturnType<typeof Fields.set>
-  | ReturnType<typeof Fields.patch>
+  | ReturnType<typeof Fields.set | typeof Fields.patch>
 
 export class EntryCollision extends Schema.TaggedError<EntryCollision>()("EntryCollision", {
   id: Schema.String
@@ -164,17 +163,21 @@ export const makeDraftDevice = (
         })
         .pipe(Effect.orDie, Effect.asVoid),
       edit: (patch: { readonly title?: typeof Title.Type; readonly done?: boolean }) =>
-        Effect.suspend(() =>
-          log
+        Effect.suspend(() => {
+          if (!whole) {
+            return Effect.die("Seed the draft before editing")
+          }
+
+          return log
             .writeMany<typeof Events, DraftEdit>({
               schema,
               events: [
-                { event: "DraftWhole", payload: { ...whole!, ...patch } },
+                { event: "DraftWhole", payload: { ...whole, ...patch } },
                 Fields.patch("draft", patch)
               ]
             })
             .pipe(Effect.orDie, Effect.asVoid)
-        ),
+        }),
       inspect: Effect.map(journal.entries, (entries) => ({
         whole,
         fields,

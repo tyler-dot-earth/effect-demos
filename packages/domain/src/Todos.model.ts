@@ -1,7 +1,7 @@
 import { listOf } from "./List.ts"
 // Everything in the domain, in one place. Where it runs is someone else's
 // choice: Durable Objects in the Worker, plain memory in the tests.
-import * as Domain from "@alchemy.run/domain"
+import { Model } from "@alchemy.run/domain"
 import { AutoClear } from "./AutoClear.policy.ts"
 import { HandOff } from "./HandOff.saga.ts"
 import { HandOffs } from "./HandOffs.policy.ts"
@@ -13,7 +13,7 @@ import { TodoList } from "./TodoList.view.ts"
 
 const isListed = TodoState.guards.Listed
 
-export class Todos extends Domain.Model("Todos", {
+export class Todos extends Model("Todos", {
   aggregates: [Todo],
   views: [TodoList],
   policies: [AutoClear, HandOffs],

@@ -17,9 +17,11 @@
     "test": "vitest run --silent=passed-only",
     "prove": "vitest run packages/domain/test/todo.rules.test.ts --silent=false",
     "typecheck": "tsc",
-    "lint": "oxlint --deny-warnings packages test alchemy.run.ts vitest.config.ts",
-    "check": "pnpm lint && pnpm typecheck && pnpm test",
-    "lab:boundaries": "node packages/server/src/boundary-lab.ts"
+    "lint": "oxlint --deny-warnings packages test alchemy.run.ts vitest.config.ts oxlint.config.ts tools/oxlint/anti-slop/index.ts",
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "lab:boundaries": "node packages/server/src/boundary-lab.ts",
+    "format": "oxfmt --write \"packages/**/*.ts\" \"test/**/*.ts\" alchemy.run.ts vitest.config.ts oxlint.config.ts tools/oxlint/anti-slop/index.ts",
+    "format:check": "oxfmt --check \"packages/**/*.ts\" \"test/**/*.ts\" alchemy.run.ts vitest.config.ts oxlint.config.ts tools/oxlint/anti-slop/index.ts"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -29,13 +31,17 @@
     "effect": "4.2.1"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "0.3.0",
     "@effect/tsgo": "0.78.0",
     "@effect/ui-devtools": "4.2.1",
     "@effect/vitest": "4.2.1",
+    "@oxlint/plugins": "1.98.0",
     "@types/node": "^26.6.12",
     "esbuild": "^0.28.2",
     "happy-dom": "20.14.5",
-    "oxlint": "1.96.0",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
+    "tsrs": "7.1.0-rc.5",
     "typescript": "7.0.2",
     "vitest": "^5.1.2"
   }

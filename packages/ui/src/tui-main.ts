@@ -1,6 +1,6 @@
 // Terminal entry point: run the app and connect it to the server.
 import { NodeRuntime } from "@effect/platform-node"
-import * as DevToolsHeadless from "@effect/ui-devtools/DevToolsHeadless"
+import { layer as headlessDevTools } from "@effect/ui-devtools/DevToolsHeadless"
 import { OpenTuiHost } from "@effect/ui-opentui"
 import { Effect, Layer } from "effect"
 import { Router } from "effect/ui"
@@ -21,7 +21,7 @@ OpenTuiHost.run(TuiTodos, props).pipe(
       Router.memory({ routes: AppRoute }),
       connectUiFromEnv("terminal"),
       // Send the terminal log to pnpm devtools when running.
-      DevToolsHeadless.layer()
+      headlessDevTools()
     )
   ),
   NodeRuntime.runMain

@@ -21,8 +21,10 @@ const retry = HtmlLocator.role("button", { name: "try history again" })
 
 type HistoryPage = { readonly entries: ReadonlyArray<HistoryEntry>; readonly cursor: string | null }
 
+type HistoryInput = Parameters<(typeof TodosApi.Client)["Service"]["RecentHistory"]>[0]
+
 type Read = (
-  args: { readonly input: {} },
+  args: { readonly input: HistoryInput },
   cursor: Option.Option<string>
 ) => Effect.Effect<HistoryPage, typeof TodosUi.RecentHistory.error.Type, Query.Cache>
 
@@ -244,7 +246,12 @@ describe("the installed Domain adapter", () => {
       Effect.gen(function* () {
         const signals = yield* Queue.unbounded<{ readonly state: null; readonly cursor: number }>()
         let watches = 0
-        const calls: Array<{ input: {}; after: string | undefined; take: number | undefined }> = []
+
+        const calls: Array<{
+          input: HistoryInput
+          after: string | undefined
+          take: number | undefined
+        }> = []
 
         type Client = (typeof TodosApi.Client)["Service"]
 
@@ -253,7 +260,7 @@ describe("the installed Domain adapter", () => {
           Effect.map(TodosApi.Client, (client) => ({
             ...client,
             RecentHistory: Object.assign(
-              (input: {}, options?: Parameters<Client["RecentHistory"]>[1]) => {
+              (input: HistoryInput, options?: Parameters<Client["RecentHistory"]>[1]) => {
                 calls.push({ input, after: options?.after, take: options?.take })
 
                 return calls.length === 1

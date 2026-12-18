@@ -1,12 +1,12 @@
 // Effect UI services, derived from the Api: one Command per domain command and
 // one live query per view. A paged query becomes an infinite one, which holds
 // every page loaded so far. Nothing here is written per endpoint.
-import * as DomainEffectUI from "@alchemy.run/domain/EffectUI"
+import { make as makeDomainUi } from "@alchemy.run/domain/EffectUI"
 import { Option } from "effect"
 import { listOf } from "@todos/domain/List.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 
-export const TodosUi = DomainEffectUI.make(TodosApi, {
+export const TodosUi = makeDomainUi(TodosApi, {
   // Release an old list stream when its last reader leaves, rather than keeping it for five minutes.
   views: { TodoList: { idleTimeToLive: 0 } },
   commands: {

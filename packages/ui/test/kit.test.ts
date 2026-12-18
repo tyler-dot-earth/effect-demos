@@ -98,6 +98,7 @@ for (const flush of ["first", "last", { seed: 17 }] as const) {
       yield* play.click(retry)
       yield* play.expect(retry).toHaveCount(0)
       assert.strictEqual(calls.length, 3)
+      assert.isDefined(calls[1])
       assert.deepStrictEqual(calls[2], { input: calls[1].input, commandId: "second-command" })
       yield* Deferred.succeed(first, success("first"))
       yield* play.expect(HtmlLocator.role("dialog", { name: "added first" })).toHaveCount(1)
@@ -132,12 +133,11 @@ for (const failure of [
       yield* play.type(draft, "first")
       yield* play.submit(draft)
 
-      const text =
-        failure._tag === "Rejected"
-          ? "first: that todo already exists"
-          : failure._tag === "Denied"
-            ? "first: the server doesn't know who you are"
-            : "first: saved; the list was slow to catch up"
+      const text = {
+        Rejected: "first: that todo already exists",
+        Denied: "first: the server doesn't know who you are",
+        TimedOut: "first: saved; the list was slow to catch up"
+      }[failure._tag]
 
       yield* play.expect(Locator.text(text)).toExist()
       yield* play.expect(HtmlLocator.role("dialog")).toHaveCount(0)

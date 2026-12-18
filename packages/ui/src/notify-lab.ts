@@ -7,6 +7,13 @@ import { HandOffId } from "@todos/domain/HandOff.id.ts"
 import { makeDemoReceiver } from "@todos/domain/notification-delivery.ts"
 import { Title } from "@todos/domain/Title.ts"
 
+const payload = (offer: typeof HandOffId.Type, title: typeof Title.Type) => ({
+  offer,
+  title,
+  from: Actor.make("sam"),
+  to: Actor.make("alex")
+})
+
 const Phase = Schema.Literals(["starting", "ack lost", "waiting for recipient", "accepted"])
 
 const Offer = Schema.Struct({
@@ -59,13 +66,6 @@ export const NotificationLabLive = Layer.unwrap(
     const withEngine = <A, E>(effect: Effect.Effect<A, E, WorkflowEngine.WorkflowEngine>) =>
       Effect.provideService(effect, WorkflowEngine.WorkflowEngine, engine)
 
-    const payload = (offer: typeof HandOffId.Type, title: typeof Title.Type) => ({
-      offer,
-      title,
-      from: Actor.make("sam"),
-      to: Actor.make("alex")
-    })
-
     const id = (offer: typeof HandOffId.Type) =>
       Notice.executionId(payload(offer, Title.make("demo")))
 
@@ -81,7 +81,13 @@ export const NotificationLabLive = Layer.unwrap(
     const receive = makeDemoReceiver(
       ({ deliveryKey, title }) =>
         SubscriptionRef.update(state, (s) => {
-          const offer = s.offers.find((row) => row.key === deliveryKey)!.offer
+          const match = s.offers.find((row) => row.key === deliveryKey)
+
+          if (!match) {
+            throw new Error("Unknown delivery key: " + deliveryKey)
+          }
+
+          const { offer } = match
 
           return { ...s, keyed: [...s.keyed, { offer, title, key: deliveryKey }] }
         }),
@@ -98,7 +104,13 @@ export const NotificationLabLive = Layer.unwrap(
 
             // Both fake receivers see the same logical send. Only one deduplicates.
             const loseAck = yield* SubscriptionRef.modify(state, (s) => {
-              const first = s.offers.find((row) => row.offer === offer)!.deliveries === 0
+              const match = s.offers.find((row) => row.offer === offer)
+
+              if (!match) {
+                throw new Error("Unknown offer: " + offer)
+              }
+
+              const first = match.deliveries === 0
               const delivery = { offer, title, key }
 
               return [

@@ -94,8 +94,10 @@ it.effect("nobody answers for a day: it goes back to sam", () =>
     Story.advance("1 hour"),
     Story.then(
       milk,
-      new OfferLapsed({ list: home, handOff: first, title }),
-      new OfferWithdrawn({ list: home, title, owner: sam, to: alex, reason: "lapsed" })
+      Story.inOrder(
+        new OfferLapsed({ list: home, handOff: first, title }),
+        new OfferWithdrawn({ list: home, title, owner: sam, to: alex, reason: "lapsed" })
+      )
     ),
     Story.saga(HandOff, first, {
       _tag: "Rejected",

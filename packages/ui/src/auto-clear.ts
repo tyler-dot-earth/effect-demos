@@ -82,9 +82,15 @@ export const ObserveAutoClear = Mount.make(
           }
 
           for (const bar of node.querySelectorAll<HTMLElement>("[data-clear-id]")) {
-            const since = observed.get(bar.dataset.clearId!)?.since
+            const id = bar.dataset.clearId
+            const since = id === undefined ? undefined : observed.get(id)?.since
 
-            if (since == null || animations.has(bar) || typeof bar.animate !== "function") {
+            if (
+              since === null ||
+              since === undefined ||
+              animations.has(bar) ||
+              typeof bar.animate !== "function"
+            ) {
               continue
             }
 

@@ -169,7 +169,7 @@ const outcome = (list: ListId) => ({
 })
 
 const sendAdd = (input: AddIntent["input"], commandId?: string) =>
-  TodosUi.AddTodo.make({ input, ...(commandId === undefined ? {} : { commandId }) }).pipe(
+  TodosUi.AddTodo.make(commandId === undefined ? { input } : { input, commandId }).pipe(
     Command.match({
       onSuccess: () => TodoMessage.SucceededAdd({ id: input.id }),
       onFailure: (failure) => TodoMessage.FailedAdd({ id: input.id, failure })
@@ -323,7 +323,7 @@ export const TodoLogic = TodoAppDef.logic({
       )
     },
     ChangedRoute: ($, { route }) =>
-      $.evolve({ route, ...(listOn(route) === listOn($.model.route) ? {} : { error: null }) }),
+      $.evolve(listOn(route) === listOn($.model.route) ? { route } : { route, error: null }),
     ChangedDraftIfCurrent: ($, { expected, value }) =>
       $.model.form.values.title === expected
         ? $.evolve({ form: AddForm.change($.model.form, "title", value) })
@@ -418,17 +418,20 @@ export const TodoLogic = TodoAppDef.logic({
     RequestedOffer: ($) => {
       const offering = $.model.offering
 
-      return Option.match(offering === null ? Option.none() : offerTo(offering.to), {
+      if (offering === null) {
+        return $.evolve({})
+      }
+
+      return Option.match(offerTo(offering.to), {
         onNone: () => $.evolve({}),
         onSome: (to) =>
           $.evolve({ offering: null, error: null }).run(
             TodosUi.OfferTodo.make({
-              input: {
-                id: offering!.id,
-                to,
-                ...(offering!.list === undefined ? {} : { list: offering!.list })
-              }
-            }).pipe(Command.match(outcome(offering!.list ?? home)))
+              input:
+                offering.list === undefined
+                  ? { id: offering.id, to }
+                  : { id: offering.id, to, list: offering.list }
+            }).pipe(Command.match(outcome(offering.list ?? home)))
           )
       })
     },
@@ -579,13 +582,12 @@ export const olderIn = (result: HistoryPages): "none" | "more" | "loading" | "fa
 
   const { more } = result.value
 
-  return more._tag === "Available"
-    ? "more"
-    : more._tag === "Loading"
-      ? "loading"
-      : more._tag === "Failed"
-        ? "failed"
-        : "none"
+  return Match.valueTags(more, {
+    Available: () => "more" as const,
+    Loading: () => "loading" as const,
+    Failed: () => "failed" as const,
+    End: () => "none" as const
+  })
 }
 
 // Presentation is derived from the query, including its retained success.

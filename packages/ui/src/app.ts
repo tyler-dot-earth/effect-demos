@@ -2,7 +2,7 @@ import { HowItWorks } from "./learning/view.ts"
 import { todosLesson } from "./learning/todos.ts"
 import { destinationTitle } from "./navigation.ts"
 // The static shell never knows the visitor, URL route, or live backend.
-import { Effect, Layer, Option, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, Head, Query, Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -19,8 +19,12 @@ class BrowserSession extends Query.Service<BrowserSession>()("BrowserSession", {
   server: false
 }) {}
 
+export const BrowserConnection = Context.Reference<typeof connectUi>("BrowserConnection", {
+  defaultValue: () => connectUi
+})
+
 const BrowserData = Layer.unwrap(
-  Effect.sync(() => {
+  Effect.map(BrowserConnection, (connect) => {
     const me = Option.getOrElse(
       Schema.decodeUnknownOption(ActorFromInput)(
         new URLSearchParams(window.location.search).get("as")
@@ -29,7 +33,7 @@ const BrowserData = Layer.unwrap(
     )
 
     return Layer.mergeAll(
-      connectUi(window.location.origin, "web", me),
+      connect(window.location.origin, "web", me),
       BrowserSession.toLayer(
         Effect.succeed(() => Effect.map(Router.props(AppRoute), ({ route }) => ({ route, me })))
       )

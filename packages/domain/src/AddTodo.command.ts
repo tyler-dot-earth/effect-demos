@@ -3,22 +3,22 @@ import { Schema } from "effect"
 import { ListId, NotListMember } from "./List.ts"
 // One file per command: what you can ask for, what gets recorded if the answer
 // is yes (events, past tense), and how it can be refused (rejections).
-import * as Domain from "@alchemy.run/domain"
+import { Event as DomainEvent, Rejection, Command as DomainCommand } from "@alchemy.run/domain"
 import { Actor } from "./Actor.ts"
 import { Session } from "./Session.middleware.ts"
 import { Title } from "./Title.ts"
 import { TodoId } from "./Todo.id.ts"
 
 // `by` is whoever sent it, and the todo is theirs.
-export class TodoAdded extends Domain.Event("TodoAdded", {
+export class TodoAdded extends DomainEvent("TodoAdded", {
   list: Schema.optionalKey(ListId),
   title: Title,
   by: Actor
 }) {}
 
-export class TodoIdTaken extends Domain.Rejection("TodoIdTaken", {}, { httpApiStatus: 409 }) {}
+export class TodoIdTaken extends Rejection("TodoIdTaken", {}, { httpApiStatus: 409 }) {}
 
-export class AddTodo extends Domain.Command(
+export class AddTodo extends DomainCommand(
   "AddTodo",
   {
     input: { list: Schema.optionalKey(ListId), id: TodoId, title: Title },

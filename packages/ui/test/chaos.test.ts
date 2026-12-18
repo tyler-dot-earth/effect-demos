@@ -11,6 +11,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Schema,
   Scope,
   Stream,
   SubscriptionRef
@@ -20,7 +21,7 @@ import { Query, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { AppRoute } from "../src/logic.ts"
-import { ChaosApplication } from "../src/chaos.ts"
+import { ChaosApplication, State } from "../src/chaos.ts"
 import {
   lostReplyPlan,
   parseRecording,
@@ -30,11 +31,16 @@ import {
 } from "../src/chaos-plan.ts"
 import type { Action, Recording } from "../src/chaos-plan.ts"
 import { Chaos, ChaosWorldLayer } from "../src/chaos-world.ts"
-import type { Status } from "../src/chaos-world.ts"
 import { TodoId } from "@todos/domain/Todo.id.ts"
 import { allTodos } from "@todos/domain/TodoList.view.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 import { TodosUi } from "../src/data.ts"
+
+const recording = (...actions: Array<unknown>) =>
+  JSON.stringify({
+    version: 1,
+    steps: actions.map((action) => ({ at: 0, action }))
+  })
 
 // InMemory uses its installed MixedScheduler for background progress notifications.
 // Wait boundedly for that boundary while keeping domain time under TestClock.
@@ -55,6 +61,10 @@ const until = (ready: () => boolean) =>
 
 const draft = HtmlLocator.role("textbox", { name: "New todo" })
 
+const readPanel = Schema.decodeUnknownSync(
+  Schema.Struct({ model: Schema.Struct({ state: State, text: Schema.String }) })
+)
+
 const panel = (play: { root: { log: () => ReadonlyArray<{ _tag: string; path?: string }> } }) => {
   const entry = [...play.root.log()]
     .reverse()
@@ -65,7 +75,7 @@ const panel = (play: { root: { log: () => ReadonlyArray<{ _tag: string; path?: s
 
   assert.isDefined(entry)
 
-  return (entry as unknown as { model: { state: Status; text: string } }).model
+  return readPanel(entry).model
 }
 
 // This pinned HtmlPlay does not toggle native details. Model just that
@@ -126,6 +136,8 @@ it.effect(
       const recorded = yield* parseRecording(panel(play).text)
       const calls = recorded.steps.flatMap(({ action }) => (action._tag === "Call" ? [action] : []))
       assert.strictEqual(calls.length, 2)
+      assert.isDefined(calls[0])
+      assert.isDefined(calls[1])
       assert.deepStrictEqual(calls[1].call, calls[0].call)
       const receipts = panel(play).state.trace.filter((row) => row.side === "backend")
       assert.strictEqual(receipts.length, 2)
@@ -202,6 +214,8 @@ it.effect(
         ["second"]
       )
       const held = (yield* status(lab)).pending
+      assert.isDefined(held[0])
+      assert.isDefined(held[1])
       assert.deepStrictEqual(
         held.map((p) => p.stage),
         ["request", "reply"]
@@ -234,6 +248,8 @@ it.effect("mounted reversed replies preserve the edited draft and unrelated unre
 
     yield* until(() => panel(play).state.pending.length === 2)
     const [first, second] = panel(play).state.pending
+    assert.isDefined(first)
+    assert.isDefined(second)
     yield* play.type(draft, "edited draft")
     yield* play.click(HtmlLocator.role("button", { name: "release " + second.id }))
     yield* play.expect(Locator.text("second: adding…")).toHaveCount(0)
@@ -253,9 +269,9 @@ it.effect("mounted reversed replies preserve the edited draft and unrelated unre
         .length,
       3
     )
-    yield* play.click(
-      HtmlLocator.role("button", { name: "release " + panel(play).state.pending[0].id })
-    )
+    const retryRequest = panel(play).state.pending[0]
+    assert.isDefined(retryRequest)
+    yield* play.click(HtmlLocator.role("button", { name: "release " + retryRequest.id }))
     yield* play.expect(draft).toHaveValue("edited draft")
     yield* play.click(HtmlLocator.role("button", { name: "Inspect saved state" }))
     assert.strictEqual(panel(play).state.evidence!.events, 2)
@@ -282,7 +298,7 @@ it.effect(
       assert.isTrue(panel(play).state.trace.some((r) => r.text.includes("SIMULATED refusal")))
       yield* play.click(HtmlLocator.role("button", { name: "Inspect saved state" }))
       assert.strictEqual(panel(play).state.evidence!.events, 1)
-      assert.strictEqual(panel(play).state.evidence!.todos[0].done, false)
+      assert.strictEqual(panel(play).state.evidence?.todos[0]?.done, false)
     }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })]))
 )
 
@@ -337,7 +353,7 @@ it.effect("fresh worlds isolate data and dispose detached scheduled ClearTodo wo
       { id: TodoId.make("disposable"), done: true },
       { commandId: "tick", consistency: "strong" }
     )
-    assert.strictEqual((yield* saved(one.lab))!.todos[0].done, true)
+    assert.strictEqual((yield* saved(one.lab))?.todos[0]?.done, true)
     assert.deepStrictEqual((yield* saved(two.lab))?.todos ?? [], [])
     // Positive control uses the identical production policy in a world left open.
     yield* two.lab.plan(quietPlan)
@@ -455,6 +471,8 @@ it.effect(
         Stream.runDrain
       )
       const held = (yield* status(lab)).pending
+      assert.isDefined(held[0])
+      assert.isDefined(held[1])
       yield* lab.settle(held[1].id, true)
       yield* Fiber.join(second)
       yield* lab.settle(held[0].id, false)
@@ -528,12 +546,6 @@ it.effect("reports typed recording failures before replay", () =>
         consistency: "strong"
       }
     }
-
-    const recording = (...actions: Array<unknown>) =>
-      JSON.stringify({
-        version: 1,
-        steps: actions.map((action) => ({ at: 0, action }))
-      })
 
     yield* parseRecording(recording(call))
 
@@ -650,6 +662,8 @@ it.effect(
       const extended = yield* parseRecording(panel(play).text)
       const calls = extended.steps.flatMap(({ action }) => (action._tag === "Call" ? [action] : []))
       assert.strictEqual(calls.length, 3)
+      assert.isDefined(calls[1])
+      assert.isDefined(calls[2])
       assert.strictEqual(calls[2].id, "request-3")
       assert.strictEqual(new Set(calls.map((call) => call.id)).size, 3)
       assert.notStrictEqual(calls[2].call.commandId, calls[1].call.commandId)
@@ -881,6 +895,7 @@ it.effect(
         calls.map((call) => call.id),
         ["request-1", "request-2"]
       )
+      assert.isDefined(calls[1])
       assert.strictEqual(calls[1].fault, "drop-reply")
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
 )
@@ -899,7 +914,7 @@ it.effect(
         ]
       })
       assert.strictEqual((yield* status(lab)).evidence!.events, 1)
-      assert.strictEqual((yield* saved(lab))!.todos[0].title, "sent-before-offline")
+      assert.strictEqual((yield* saved(lab))?.todos[0]?.title, "sent-before-offline")
       assert.include(
         (yield* status(lab)).trace.filter((row) => row.side === "client").at(-1)!.text,
         "no successful reply"
@@ -1014,12 +1029,14 @@ it.effect(
       })
       const evidence = (yield* status(lab)).evidence!
       assert.strictEqual(evidence.events, 2)
-      assert.strictEqual(evidence.todos[0].done, true)
+      assert.strictEqual(evidence?.todos[0]?.done, true)
       assert.deepStrictEqual(
         evidence.history.map((row) => row.change),
         ["ticked off", "added"]
       )
       const clock = yield* TestClock.testClockWith(Effect.succeed)
+      // The detached ClearTodo timer registers after the event is committed.
+      yield* until(() => clock.stateUnsafe().sleeps.some(([at]) => at === 10_000))
       assert.strictEqual(clock.currentTimeMillisUnsafe(), 0)
       assert.strictEqual(clock.stateUnsafe().sleeps.filter(([at]) => at === 10_000).length, 1)
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
@@ -1082,7 +1099,7 @@ it.effect(
       yield* lab.network(false)
       yield* lab.client.MoveTodo({ id, to: work }, { consistency: "strong" })
       assert.strictEqual(lab.counts.events, 2)
-      const exported = JSON.parse(yield* lab.export) as Recording
+      const exported = yield* parseRecording(yield* lab.export)
       assert.deepStrictEqual(
         exported.steps
           .filter((step) => step.action._tag === "Call")

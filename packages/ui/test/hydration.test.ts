@@ -1,8 +1,9 @@
-import { expectLesson } from "./learning-assertions.ts"
-import { todosLesson } from "../src/learning/todos.ts"
 // @vitest-environment happy-dom
 // @vitest-environment-options {"settings":{"disableCSSFileLoading":true,"disableJavaScriptFileLoading":true,"disableJavaScriptEvaluation":true,"handleDisabledFileLoadingAsSuccess":true}}
+import { expectLesson } from "./learning-assertions.ts"
+import { todosLesson } from "../src/learning/todos.ts"
 import { URL as NodeURL } from "node:url"
+import { elementOf } from "./dom.ts"
 import { assert, it } from "@effect/vitest"
 import { beforeEach, vi } from "vitest"
 import { readFileSync } from "node:fs"
@@ -12,16 +13,20 @@ import { join } from "node:path"
 import { Effect, Layer, Stream } from "effect"
 import { MessageLog } from "effect/ui"
 // Test the exact installed inspector history fold; application code uses public APIs only.
-import * as InspectorHistory from "../../../node_modules/@effect/ui-devtools/dist/internal/history.js"
+import { make as makeInspectorHistory } from "../../../node_modules/@effect/ui-devtools/dist/internal/history.js"
 import { HtmlHydrate, HtmlServer, BrowserHost } from "effect/ui/html"
 import { HtmlLocator } from "effect/ui/html/testing"
 import { BrowserRouting } from "../src/browser-routing.ts"
-import { WebApplication } from "../src/app.ts"
+import { BrowserConnection, WebApplication } from "../src/app.ts"
 import { renderIndex } from "../src/prerender.ts"
-import * as LocalJournal from "../src/local-event-log.ts"
+import { JournalCapability } from "../src/drafts.ts"
+import { UiInMemory } from "./in-memory.ts"
+import { TodosApi } from "@todos/domain/Todos.api.ts"
+import { Presence } from "@todos/presence/client.ts"
+import type { connectUi } from "../src/connect.ts"
 import { buildWeb } from "../src/build-web.ts"
 
-const replay = vi.hoisted(() => ({
+const replay = {
   calls: [] as Array<unknown>,
   todoGate: undefined as Promise<void> | undefined,
   releaseTodos: undefined as (() => void) | undefined,
@@ -29,94 +34,89 @@ const replay = vi.hoisted(() => ({
   dropReply: false,
   todoGates: {} as Record<string, Promise<void> | undefined>,
   active: {} as Record<string, number>
-}))
+}
 
-const counts = vi.hoisted(() => ({ connections: 0, todos: 0, presence: 0 }))
+const counts = { connections: 0, todos: 0, presence: 0 }
 
-vi.mock("../src/connect.ts", async () => {
-  const { UiInMemory } = await import("./in-memory.ts")
-  const { TodosApi } = await import("@todos/domain/Todos.api.ts")
-  const { Presence } = await import("@todos/presence/client.ts")
+const observedConnection: typeof connectUi = (_origin, surface, actor) => {
+  counts.connections++
+  const backend = UiInMemory(surface, actor)
 
-  return {
-    connectUi: (
-      ...args: [string, "web" | "terminal", typeof import("@todos/domain/Actor.ts").guest]
-    ) => {
-      counts.connections++
-      const backend = UiInMemory(args[1], args[2])
+  type Client = (typeof TodosApi.Client)["Service"]
 
-      type Client = (typeof TodosApi.Client)["Service"]
+  const observed = Layer.effect(
+    TodosApi.Client,
+    Effect.map(TodosApi.Client, (client) => ({
+      ...client,
+      AddTodo: (...args: Parameters<Client["AddTodo"]>) =>
+        Effect.gen(function* () {
+          replay.writes++
+          replay.calls.push(args)
+          const receipt = yield* client.AddTodo(...args)
 
-      const observed = Layer.effect(
-        TodosApi.Client,
-        Effect.map(TodosApi.Client, (client) => ({
-          ...client,
-          AddTodo: (...args: Parameters<Client["AddTodo"]>) =>
-            Effect.gen(function* () {
-              replay.writes++
-              replay.calls.push(args)
-              const receipt = yield* client.AddTodo(...args)
+          if (replay.dropReply) {
+            replay.dropReply = false
 
-              if (replay.dropReply) {
-                replay.dropReply = false
-
-                return yield* Effect.die("offline test drops the committed reply")
-              }
-
-              return receipt
-            }),
-          MarkTodo: (...args: Parameters<Client["MarkTodo"]>) =>
-            Effect.suspend(() => {
-              replay.writes++
-
-              return client.MarkTodo(...args)
-            }),
-          TodoList: {
-            ...client.TodoList,
-            snapshot: (...args: Parameters<Client["TodoList"]["snapshot"]>) =>
-              Effect.promise(
-                () => replay.todoGates[args[0]] ?? replay.todoGate ?? Promise.resolve()
-              ).pipe(Effect.andThen(client.TodoList.snapshot(...args))),
-            watch: (...args: Parameters<Client["TodoList"]["watch"]>) =>
-              Stream.suspend(() => {
-                counts.todos++
-                const key = args[0]
-                replay.active[key] = (replay.active[key] ?? 0) + 1
-                const live = client.TodoList.watch(...args)
-                const gate = replay.todoGates[key] ?? replay.todoGate
-
-                return (
-                  gate
-                    ? Stream.concat(
-                        Stream.fromEffect(Effect.promise(() => gate)).pipe(Stream.drain),
-                        live
-                      )
-                    : live
-                ).pipe(
-                  Stream.ensuring(
-                    Effect.sync(() => {
-                      replay.active[key]--
-                    })
-                  )
-                )
-              })
+            return yield* Effect.die("offline test drops the committed reply")
           }
-        }))
-      ).pipe(Layer.provideMerge(backend))
 
-      return Layer.effect(
-        Presence,
-        Effect.map(Presence, (presence) => ({
-          watching: Stream.suspend(() => {
-            counts.presence++
+          return receipt
+        }),
+      MarkTodo: (...args: Parameters<Client["MarkTodo"]>) =>
+        Effect.suspend(() => {
+          replay.writes++
 
-            return presence.watching
+          return client.MarkTodo(...args)
+        }),
+      TodoList: {
+        ...client.TodoList,
+        snapshot: (...args: Parameters<Client["TodoList"]["snapshot"]>) =>
+          Effect.promise(
+            () => replay.todoGates[args[0]] ?? replay.todoGate ?? Promise.resolve()
+          ).pipe(Effect.andThen(client.TodoList.snapshot(...args))),
+        watch: (...args: Parameters<Client["TodoList"]["watch"]>) =>
+          Stream.suspend(() => {
+            counts.todos++
+            const key = args[0]
+            replay.active[key] = (replay.active[key] ?? 0) + 1
+            const live = client.TodoList.watch(...args)
+            const gate = replay.todoGates[key] ?? replay.todoGate
+
+            return (
+              gate
+                ? Stream.concat(
+                    Stream.fromEffect(Effect.promise(() => gate)).pipe(Stream.drain),
+                    live
+                  )
+                : live
+            ).pipe(
+              Stream.ensuring(
+                Effect.sync(() => {
+                  const active = replay.active[key]
+                  assert.isDefined(active)
+                  assert.isAbove(active, 0)
+                  replay.active[key] = active - 1
+                })
+              )
+            )
           })
-        }))
-      ).pipe(Layer.provideMerge(observed))
-    }
-  }
-})
+      }
+    }))
+  ).pipe(Layer.provideMerge(backend))
+
+  return Layer.effect(
+    Presence,
+    Effect.map(Presence, (presence) => ({
+      watching: Stream.suspend(() => {
+        counts.presence++
+
+        return presence.watching
+      })
+    }))
+  ).pipe(Layer.provideMerge(observed))
+}
+
+const browser = Layer.merge(BrowserRouting, Layer.succeed(BrowserConnection, observedConnection))
 
 const template = readFileSync(new NodeURL("../index.html", import.meta.url), "utf8")
 
@@ -246,7 +246,7 @@ for (const [search, page] of [
         "true"
       )
       assert.deepStrictEqual(counts, { connections: 1, todos: 1, presence: 1 })
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
   })
 }
 
@@ -276,9 +276,12 @@ it.live(
         )
       )
 
-      const input = HtmlLocator.getByRole(container, "textbox", {
-        name: "New todo"
-      }) as HTMLInputElement
+      const input = elementOf(
+        HtmlLocator.getByRole(container, "textbox", {
+          name: "New todo"
+        }),
+        HTMLInputElement
+      )
 
       HtmlLocator.type(input, "hydrated todo")
       HtmlLocator.submit(input.closest("form")!)
@@ -314,7 +317,7 @@ it.live(
       assert.strictEqual(document.title, "Todos · effect todos")
       assert.strictEqual(counts.connections, 1)
       assert.strictEqual(counts.presence, 1)
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
   }
 )
 
@@ -340,7 +343,7 @@ it.live(
     })
 
     return Effect.gen(function* () {
-      const history = InspectorHistory.make(1000)
+      const history = makeInspectorHistory(1000)
       const entries: Array<MessageLog.Entry> = []
       let controlled: BrowserHost.Controllable | undefined
 
@@ -391,9 +394,12 @@ it.live(
 
       const add = (title: string) =>
         Effect.gen(function* () {
-          const input = HtmlLocator.getByRole(container, "textbox", {
-            name: "New todo"
-          }) as HTMLInputElement
+          const input = elementOf(
+            HtmlLocator.getByRole(container, "textbox", {
+              name: "New todo"
+            }),
+            HTMLInputElement
+          )
 
           HtmlLocator.type(input, title)
           HtmlLocator.submit(input.closest("form")!)
@@ -470,7 +476,12 @@ it.live(
           checkbox.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
         }
 
-        yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+        yield* Effect.promise(
+          () =>
+            new Promise<void>((resolve) => {
+              setTimeout(resolve, 0)
+            })
+        )
         assert.deepStrictEqual(counts, liveCounts)
         assert.strictEqual(replay.writes, writes)
         assert.strictEqual(entries.length, logSize)
@@ -508,7 +519,7 @@ it.live(
           assert.strictEqual(replay.writes, writes + 1)
         })
       )
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
   }
 )
 
@@ -524,9 +535,12 @@ it.live("pushes tab history while preserving actor, extras, draft and an uncerta
     )
     const start = window.history.length
 
-    const input = HtmlLocator.getByRole(container, "textbox", {
-      name: "New todo"
-    }) as HTMLInputElement
+    const input = elementOf(
+      HtmlLocator.getByRole(container, "textbox", {
+        name: "New todo"
+      }),
+      HTMLInputElement
+    )
 
     replay.dropReply = true
     HtmlLocator.type(input, "uncertain offline")
@@ -595,12 +609,18 @@ it.live("pushes tab history while preserving actor, extras, draft and an uncerta
     )
     assert.strictEqual(window.history.length, start + 1)
     HtmlLocator.click(HtmlLocator.getByRole(container, "tab", { name: "history" }))
-    yield* Effect.promise(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
+    yield* Effect.promise(
+      () =>
+        new Promise<void>((resolve) => {
+          setTimeout(resolve, 0)
+        })
+    )
     assert.strictEqual(window.history.length, start + 1)
     window.history.back()
     yield* Effect.promise(() => vi.waitFor(() => check("todos")))
     assert.strictEqual(
-      (HtmlLocator.getByRole(container, "textbox", { name: "New todo" }) as HTMLInputElement).value,
+      elementOf(HtmlLocator.getByRole(container, "textbox", { name: "New todo" }), HTMLInputElement)
+        .value,
       "keep this draft"
     )
     assert.strictEqual(
@@ -613,7 +633,8 @@ it.live("pushes tab history while preserving actor, extras, draft and an uncerta
     HtmlLocator.click(HtmlLocator.getByRole(container, "tab", { name: "todos" }))
     yield* Effect.promise(() => vi.waitFor(() => check("todos")))
     assert.strictEqual(
-      (HtmlLocator.getByRole(container, "textbox", { name: "New todo" }) as HTMLInputElement).value,
+      elementOf(HtmlLocator.getByRole(container, "textbox", { name: "New todo" }), HTMLInputElement)
+        .value,
       "keep this draft"
     )
     assert.strictEqual(
@@ -627,11 +648,12 @@ it.live("pushes tab history while preserving actor, extras, draft and an uncerta
     yield* Effect.promise(() => vi.waitFor(() => assert.strictEqual(replay.writes, 2)))
     assert.deepStrictEqual(replay.calls[0], replay.calls[1])
     assert.strictEqual(
-      (HtmlLocator.getByRole(container, "textbox", { name: "New todo" }) as HTMLInputElement).value,
+      elementOf(HtmlLocator.getByRole(container, "textbox", { name: "New todo" }), HTMLInputElement)
+        .value,
       "keep this draft"
     )
     assert.deepStrictEqual(counts, { connections: 1, todos: 1, presence: 1 })
-  }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+  }).pipe(Effect.scoped, Effect.provide(browser))
 })
 
 it.live("boots the same direct history URL again in a fresh hydrated document", () => {
@@ -653,7 +675,7 @@ it.live("boots the same direct history URL again in a fresh hydrated document", 
       })
     )
     assert.strictEqual(new URLSearchParams(window.location.search).get("keep"), "yes")
-  }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+  }).pipe(Effect.scoped, Effect.provide(browser))
 
   return Effect.gen(function* () {
     yield* boot
@@ -673,12 +695,15 @@ it.live(
       yield* Effect.promise(() =>
         vi.waitFor(() => assert.include(container.textContent, "Local drafts (0)"))
       )
-      const shelf = container.querySelector("details.saved-drafts") as HTMLDetailsElement
+      const shelf = elementOf(container.querySelector("details.saved-drafts"), HTMLDetailsElement)
       shelf.open = true
 
-      const input = HtmlLocator.getByRole(container, "textbox", {
-        name: "New todo"
-      }) as HTMLInputElement
+      const input = elementOf(
+        HtmlLocator.getByRole(container, "textbox", {
+          name: "New todo"
+        }),
+        HTMLInputElement
+      )
 
       const click = (name: string) =>
         HtmlLocator.click(HtmlLocator.getByRole(container, "button", { name }))
@@ -687,10 +712,11 @@ it.live(
       yield* Effect.promise(() =>
         vi.waitFor(() =>
           assert.isFalse(
-            (
+            elementOf(
               HtmlLocator.getByRole(container, "button", {
                 name: "Set title aside"
-              }) as HTMLButtonElement
+              }),
+              HTMLButtonElement
             ).disabled
           )
         )
@@ -717,19 +743,21 @@ it.live(
       yield* Effect.promise(() =>
         vi.waitFor(() =>
           assert.isFalse(
-            (
+            elementOf(
               HtmlLocator.getByRole(container, "button", {
                 name: "Set title aside"
-              }) as HTMLButtonElement
+              }),
+              HTMLButtonElement
             ).disabled
           )
         )
       )
       assert.isTrue(
-        (
+        elementOf(
           HtmlLocator.getByRole(container, "button", {
             name: "Resume draft first local idea"
-          }) as HTMLButtonElement
+          }),
+          HTMLButtonElement
         ).disabled
       )
       click("Set title aside")
@@ -768,25 +796,25 @@ it.live(
       yield* Effect.promise(() =>
         vi.waitFor(() => assert.include(container.textContent, "Local drafts (1)"))
       )
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
 )
 
 it.live("keeps normal Todos interactive when the browser journal capability is unavailable", () => {
   // The backend is remote in a real browser. Restrict this capability override
   // to the browser journal, not the in-process backend’s hashing runtime.
-  const capability = vi.spyOn(LocalJournal, "localJournalAvailable").mockReturnValue(false)
-
   return Effect.gen(function* () {
-    yield* Effect.addFinalizer(() => Effect.sync(() => capability.mockRestore()))
     const { container, state } = install(yield* renderIndex(template))
     yield* HtmlHydrate.hydrateEffect(WebApplication, {}, container, state)
     yield* Effect.promise(() =>
       vi.waitFor(() => assert.include(container.textContent, "Local drafts need Web Crypto"))
     )
 
-    const input = HtmlLocator.getByRole(container, "textbox", {
-      name: "New todo"
-    }) as HTMLInputElement
+    const input = elementOf(
+      HtmlLocator.getByRole(container, "textbox", {
+        name: "New todo"
+      }),
+      HTMLInputElement
+    )
 
     HtmlLocator.type(input, "normal without subtle crypto")
     HtmlLocator.submit(input.closest("form")!)
@@ -797,14 +825,18 @@ it.live("keeps normal Todos interactive when the browser journal capability is u
         )
       )
     )
-  }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+  }).pipe(
+    Effect.scoped,
+    Effect.provideService(JournalCapability, () => false),
+    Effect.provide(browser)
+  )
 })
 
 it.live(
   "preserves text typed during a save and paints historical Atom-derived drafts without a live registry",
   () =>
     Effect.gen(function* () {
-      const history = InspectorHistory.make(1000)
+      const history = makeInspectorHistory(1000)
       let controlled: BrowserHost.Controllable | undefined
       let seq = 0
       const { container, state } = install(yield* renderIndex(template))
@@ -828,9 +860,12 @@ it.live(
         vi.waitFor(() => assert.include(container.textContent, "Local drafts (0)"))
       )
 
-      const input = HtmlLocator.getByRole(container, "textbox", {
-        name: "New todo"
-      }) as HTMLInputElement
+      const input = elementOf(
+        HtmlLocator.getByRole(container, "textbox", {
+          name: "New todo"
+        }),
+        HTMLInputElement
+      )
 
       const save = (title: string) =>
         Effect.gen(function* () {
@@ -838,10 +873,11 @@ it.live(
           yield* Effect.promise(() =>
             vi.waitFor(() =>
               assert.isFalse(
-                (
+                elementOf(
                   HtmlLocator.getByRole(container, "button", {
                     name: "Set title aside"
-                  }) as HTMLButtonElement
+                  }),
+                  HTMLButtonElement
                 ).disabled
               )
             )
@@ -849,7 +885,7 @@ it.live(
           HtmlLocator.click(HtmlLocator.getByRole(container, "button", { name: "Set title aside" }))
         })
 
-      ;(container.querySelector("details.saved-drafts") as HTMLDetailsElement).open = true
+      elementOf(container.querySelector("details.saved-drafts"), HTMLDetailsElement).open = true
       yield* save("saved A")
       HtmlLocator.type(input, "typed during save")
       yield* Effect.promise(() =>
@@ -857,10 +893,11 @@ it.live(
           assert.include(container.textContent, "Local drafts (1)")
           assert.strictEqual(input.value, "typed during save")
           assert.isFalse(
-            (
+            elementOf(
               HtmlLocator.getByRole(container, "button", {
                 name: "Set title aside"
-              }) as HTMLButtonElement
+              }),
+              HTMLButtonElement
             ).disabled
           )
         })
@@ -894,7 +931,7 @@ it.live(
       assert.include(container.textContent, "Local drafts (2)")
       assert.deepStrictEqual(counts, liveCounts)
       assert.strictEqual(replay.writes, 0)
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
 )
 
 const settled = (check: () => void) => Effect.promise(() => vi.waitFor(check, { timeout: 2000 }))
@@ -903,7 +940,7 @@ const action = (root: HTMLElement, name: string) =>
   HtmlLocator.click(HtmlLocator.getByRole(root, "button", { name }))
 
 const newTitle = (root: HTMLElement) =>
-  HtmlLocator.getByRole(root, "textbox", { name: "New todo" }) as HTMLInputElement
+  elementOf(HtmlLocator.getByRole(root, "textbox", { name: "New todo" }), HTMLInputElement)
 
 const addTitle = (root: HTMLElement, title: string) => {
   HtmlLocator.type(newTitle(root), title)
@@ -987,7 +1024,7 @@ it.live(
         assert.strictEqual(new URLSearchParams(window.location.search).get("list"), "work")
       )
       yield* settled(() => assert.notInclude(container.textContent, "sam added Home intent"))
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
   }
 )
 
@@ -1034,7 +1071,7 @@ it.live("moves keep title and identity, refresh per-list History and preserve un
     })
     HtmlLocator.click(HtmlLocator.getByRole(container, "tab", { name: "todos" }))
     yield* settled(() => assert.strictEqual(newTitle(container).value, "unsent next idea"))
-  }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+  }).pipe(Effect.scoped, Effect.provide(browser))
 })
 
 it.live(
@@ -1055,7 +1092,8 @@ it.live(
       assert.strictEqual(container.querySelector("h1"), heading)
       assert.strictEqual(HtmlLocator.queryAllByRole(container, "checkbox").length, 0)
       assert.isTrue(
-        (HtmlLocator.getByRole(container, "button", { name: "add" }) as HTMLButtonElement).disabled
+        elementOf(HtmlLocator.getByRole(container, "button", { name: "add" }), HTMLButtonElement)
+          .disabled
       )
 
       for (const name of ["sam", "alex"]) {
@@ -1087,7 +1125,7 @@ it.live(
       HtmlLocator.click(HtmlLocator.getByRole(container, "tab", { name: "todos" }))
       yield* settled(() =>
         assert.isFalse(
-          (HtmlLocator.getByRole(container, "button", { name: "add" }) as HTMLButtonElement)
+          elementOf(HtmlLocator.getByRole(container, "button", { name: "add" }), HTMLButtonElement)
             .disabled
         )
       )
@@ -1098,7 +1136,7 @@ it.live(
           1
         )
       )
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
   }
 )
 
@@ -1133,7 +1171,7 @@ it.live("a late released Home read cannot populate the Work screen", () => {
         1
       )
     )
-  }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+  }).pipe(Effect.scoped, Effect.provide(browser))
 })
 
 it.live(
@@ -1142,7 +1180,7 @@ it.live(
     window.history.replaceState(null, "", "/?as=sam")
 
     return Effect.gen(function* () {
-      const history = InspectorHistory.make(1000)
+      const history = makeInspectorHistory(1000)
       let controlled: BrowserHost.Controllable | undefined
       const entries: Array<MessageLog.Entry> = []
       const { container, state } = install(yield* renderIndex(template))
@@ -1213,7 +1251,7 @@ it.live(
       ] as const) {
         const painted = yield* controlled!.pause(frame)
         assert.deepStrictEqual(painted.fallbacks, [])
-        const copy = container.nextElementSibling as HTMLElement
+        const copy = elementOf(container.nextElementSibling, HTMLElement)
         assert.strictEqual(
           copy.querySelector('.list-picker button[aria-pressed="true"]')!.textContent,
           list
@@ -1221,6 +1259,7 @@ it.live(
         // Frozen copies are inert, so interactive locators exclude their controls.
         const checkboxes = copy.querySelectorAll('[role="checkbox"]')
         assert.strictEqual(checkboxes.length, 1)
+        assert.isDefined(checkboxes[0])
         assert.strictEqual(HtmlLocator.nameOf(copy, checkboxes[0]), title)
         copy
           .querySelector(".list-picker button")!
@@ -1241,6 +1280,6 @@ it.live(
         { connections: counts.connections, watches: counts.todos, writes: replay.writes },
         before
       )
-    }).pipe(Effect.scoped, Effect.provide(BrowserRouting))
+    }).pipe(Effect.scoped, Effect.provide(browser))
   }
 )

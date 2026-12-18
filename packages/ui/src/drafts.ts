@@ -7,6 +7,8 @@ import { Actor } from "@todos/domain/Actor.ts"
 import { Title, TitleFromInput } from "@todos/domain/Title.ts"
 import { localJournalAvailable, makeLocalJournal } from "./local-event-log.ts"
 
+const unavailable = (reason: string) => new DraftUnavailable({ reason })
+
 export const savedDraftLimit = 5
 export const draftSaveLimit = 32
 export const SavedDraft = Schema.Struct({ id: Schema.String, title: Title })
@@ -28,8 +30,8 @@ export class DraftUnavailable extends Schema.TaggedError<DraftUnavailable>()("Dr
 export class DraftShelf extends Context.Service<
   DraftShelf,
   {
-    readonly list: import("effect").Stream.Stream<typeof Rows.Type>
-    readonly status: import("effect").Stream.Stream<typeof Status.Type>
+    readonly list: Stream.Stream<typeof Rows.Type>
+    readonly status: Stream.Stream<typeof Status.Type>
     readonly save: (
       actor: typeof Actor.Type,
       value: string
@@ -39,9 +41,13 @@ export class DraftShelf extends Context.Service<
   }
 >()("DraftShelf") {}
 
+export const JournalCapability = Context.Reference("JournalCapability", {
+  defaultValue: () => localJournalAvailable
+})
+
 export const makeDraftShelf = (actor: typeof Actor.Type) =>
   Effect.gen(function* () {
-    const available = localJournalAvailable()
+    const available = (yield* JournalCapability)()
 
     const state = yield* SubscriptionRef.make({
       rows: [] as ReadonlyArray<typeof SavedDraft.Type>,
@@ -65,8 +71,6 @@ export const makeDraftShelf = (actor: typeof Actor.Type) =>
       list: AtomRegistry.toStream(registry, rows),
       status: AtomRegistry.toStream(registry, status)
     }
-
-    const unavailable = (reason: string) => new DraftUnavailable({ reason })
 
     if (!available) {
       return DraftShelf.of({

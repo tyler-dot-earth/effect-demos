@@ -9,7 +9,7 @@
 // The request is saved with the todo, so restarting the server doesn't forget
 // it. Only commands that never refuse can be scheduled, since nobody is there to
 // hear a refusal when it fires: ClearTodo does nothing if the todo was unticked.
-import * as Domain from "@alchemy.run/domain"
+import { Policy } from "@alchemy.run/domain"
 import { Effect } from "effect"
 import { ClearTodo } from "./ClearTodo.command.ts"
 import { TodoMarked } from "./MarkTodo.command.ts"
@@ -21,7 +21,7 @@ export const clearAfter = "10 seconds"
 // the last one, so tick, untick, tick gets a fresh 10 seconds.
 const clearing = "clear"
 
-export class AutoClear extends Domain.Policy(
+export class AutoClear extends Policy(
   "AutoClear",
   {
     from: Todo,

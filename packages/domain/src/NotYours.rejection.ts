@@ -1,4 +1,4 @@
 // Only a todo's owner may tick it, remove it, or hand it to someone.
-import * as Domain from "@alchemy.run/domain"
+import { Rejection } from "@alchemy.run/domain"
 
-export class NotYours extends Domain.Rejection("NotYours", {}, { httpApiStatus: 403 }) {}
+export class NotYours extends Rejection("NotYours", {}, { httpApiStatus: 403 }) {}

@@ -25,11 +25,11 @@ import { TodoList } from "../src/TodoList.view.ts"
 const as = (actor: Actor) => TodosApi.clientInProcess.pipe(Effect.provide(sendAs(actor)))
 const id = TodoId.make("list-todo")
 
-const token = (r: { stream: string; version: number; sig?: string | undefined }) => ({
-  stream: r.stream,
-  version: r.version,
-  ...(r.sig === undefined ? {} : { sig: r.sig })
-})
+const token = (r: { stream: string; version: number; sig?: string | undefined }) => {
+  const version = { stream: r.stream, version: r.version }
+
+  return r.sig === undefined ? version : { ...version, sig: r.sig }
+}
 
 it.live(
   "membership guards empty and populated reads, watches and denied writes without revealing occupied IDs",
@@ -150,6 +150,8 @@ it.live(
         workHistory.map((e) => e.change),
         ["moved in"]
       )
+      assert.isDefined(homeHistory[0])
+      assert.isDefined(workHistory[0])
       assert.strictEqual(homeHistory[0].id, workHistory[0].id)
       assert.deepStrictEqual(
         yield* client.MoveTodo({ id, to: work }, { commandId: "move", consistency: "strong" }),
@@ -324,14 +326,16 @@ it.effect("an explicit Sam Work offer expires into Work History without leaking 
     Story.advance("1 day"),
     Story.then(
       ref,
-      new OfferLapsed({ list: work, title: "Work offer", handOff: offer }),
-      new OfferWithdrawn({
-        list: work,
-        title: "Work offer",
-        owner: sam,
-        to: alex,
-        reason: "lapsed"
-      })
+      Story.inOrder(
+        new OfferLapsed({ list: work, title: "Work offer", handOff: offer }),
+        new OfferWithdrawn({
+          list: work,
+          title: "Work offer",
+          owner: sam,
+          to: alex,
+          reason: "lapsed"
+        })
+      )
     ),
     Story.view(TodoList, work, {
       todos: [{ id, title: "Work offer", done: false, owner: sam, offeredTo: null }]

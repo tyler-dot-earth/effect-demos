@@ -1,6 +1,6 @@
 // The typed domain client uses HTTP calls and NDJSON streams. Every RPC carries
 // its simulated actor. Presence uses a separate WebSocket in connectUi.
-import * as Domain from "@alchemy.run/domain"
+import { protocolHttp } from "@alchemy.run/domain"
 import { Config, Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Socket } from "effect/socket"
@@ -17,7 +17,7 @@ import { sendAs } from "@todos/domain/session.ts"
 // may poll keys behind that response. The UI reconnects a failed list stream.
 export const connect = (url: string, me: Actor) =>
   TodosApi.layerClient.pipe(
-    Layer.provide(Domain.protocolHttp(`${url}/api`)),
+    Layer.provide(protocolHttp(`${url}/api`)),
     Layer.provide(Layer.mergeAll(FetchHttpClient.layer, sendAs(me)))
   )
 

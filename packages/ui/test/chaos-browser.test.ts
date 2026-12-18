@@ -1,8 +1,9 @@
+// @vitest-environment happy-dom
+// @vitest-environment-options {"settings":{"disableCSSFileLoading":true,"disableJavaScriptFileLoading":true,"disableJavaScriptEvaluation":true,"handleDisabledFileLoadingAsSuccess":true}}
 import { expectLesson } from "./learning-assertions.ts"
 import { atomsLesson } from "../src/learning/atoms.ts"
 import { chaosLesson } from "../src/learning/labs.ts"
-// @vitest-environment happy-dom
-// @vitest-environment-options {"settings":{"disableCSSFileLoading":true,"disableJavaScriptFileLoading":true,"disableJavaScriptEvaluation":true,"handleDisabledFileLoadingAsSuccess":true}}
+import { elementOf } from "./dom.ts"
 import { assert, it } from "@effect/vitest"
 import { afterEach, beforeEach, vi } from "vitest"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -14,14 +15,13 @@ import { MessageLog, Router } from "effect/ui"
 import { AtomRegistry } from "effect/reactivity"
 import { BrowserHost, Html } from "effect/ui/html"
 import { HtmlLocator } from "effect/ui/html/testing"
-import * as InspectorHistory from "../../../node_modules/@effect/ui-devtools/dist/internal/history.js"
+import { make as makeInspectorHistory } from "../../../node_modules/@effect/ui-devtools/dist/internal/history.js"
 import { AppRoute } from "../src/logic.ts"
-import { ChaosApplication } from "../src/chaos.ts"
+import { ChaosApplication, State } from "../src/chaos.ts"
 import { Chaos, ChaosWorldLayer } from "../src/chaos-world.ts"
 import { AtomDemoReaders } from "../src/atom-example.ts"
 import { ChaosReads, ChaosAtomsLayer } from "../src/chaos-atoms.ts"
 import { buildWeb } from "../src/build-web.ts"
-import type { Status } from "../src/chaos-world.ts"
 
 let requests = 0
 
@@ -55,13 +55,17 @@ beforeEach(() => {
 
 afterEach(() => vi.unstubAllGlobals())
 
+const readPanel = Schema.decodeUnknownSync(
+  Schema.Struct({ model: Schema.Struct({ state: State }) })
+)
+
 const wait = (check: () => void) => Effect.promise(() => vi.waitFor(check))
 
 const role = (root: HTMLElement, role: Parameters<typeof HtmlLocator.role>[0], name: string) =>
   HtmlLocator.getByRole(root, role, { name })
 
 const add = (root: HTMLElement, title: string) => {
-  const input = role(root, "textbox", "New todo") as HTMLInputElement
+  const input = elementOf(role(root, "textbox", "New todo"), HTMLInputElement)
   HtmlLocator.type(input, title)
   HtmlLocator.submit(input.closest("form")!)
 }
@@ -113,7 +117,7 @@ it.live(
   "real inspector frozen paint reconstructs distinct sandbox states without faults, subscriptions or writes",
   () =>
     Effect.gen(function* () {
-      const history = InspectorHistory.make(1000)
+      const history = makeInspectorHistory(1000)
       const entries: Array<MessageLog.Entry> = []
       let controlled: BrowserHost.Controllable | undefined
       const root = document.getElementById("cases")!
@@ -144,10 +148,11 @@ it.live(
 
       const first = entries.at(-1)!.seq
 
-      ;(
+      elementOf(
         Array.from(root.querySelectorAll("details")).find(
           (node) => node.querySelector("summary")?.textContent === "Try another delivery scenario"
-        ) as HTMLDetailsElement
+        ),
+        HTMLDetailsElement
       ).open = true
       HtmlLocator.click(role(root, "button", "reversed replies"))
       // Wait for the plan's observed state before the next action.
@@ -163,7 +168,7 @@ it.live(
             (e) => (e._tag === "Update" || e._tag === "Mounted") && e.path.endsWith("/ChaosPanel[]")
           )!
 
-        return (e as unknown as { model: { state: Status } }).model.state
+        return readPanel(e).model.state
       }
 
       const before = JSON.stringify(panelState())
@@ -180,16 +185,17 @@ it.live(
         const painted = yield* controlled!.pause(frame)
         assert.deepStrictEqual(painted.fallbacks, [])
         assert.deepStrictEqual(painted.fellBack, [])
-        const frozen = root.nextElementSibling as HTMLElement
+        const frozen = elementOf(root.nextElementSibling, HTMLElement)
         assert.strictEqual(frozen.querySelectorAll('[role="checkbox"]').length, expected)
         // Even synthetic events on the frozen copy cannot trigger controls or writes.
         const reset = frozen.querySelector("button")!
         assert.strictEqual(reset.textContent, "Reset")
         reset.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }))
 
-        const input = frozen.querySelector(
-          'input[placeholder="what needs doing?"]'
-        ) as HTMLInputElement
+        const input = elementOf(
+          frozen.querySelector('input[placeholder="what needs doing?"]'),
+          HTMLInputElement
+        )
 
         input.value = "must not execute"
         input.dispatchEvent(new Event("input", { bubbles: true }))
@@ -204,6 +210,7 @@ it.live(
       yield* controlled!.resume
       assert.strictEqual(HtmlLocator.queryAllByRole(root, "checkbox").length, 2)
       const pending = panelState().pending[0]
+      assert.isDefined(pending)
       HtmlLocator.click(role(root, "button", "release " + pending.id))
       yield* wait(() => assert.exists(role(root, "dialog", "added frozen second")))
       assert.strictEqual(
@@ -236,7 +243,7 @@ it.live(
     const logs: Array<string> = []
 
     return Effect.gen(function* () {
-      const history = InspectorHistory.make(1000)
+      const history = makeInspectorHistory(1000)
       const entries: Array<MessageLog.Entry> = []
       let controlled: BrowserHost.Controllable | undefined
       const root = document.getElementById("cases")!
@@ -342,7 +349,7 @@ it.live("the actual atoms=1 bundle mounts, releases a real hold and resets with 
         1
       )
     )
-    ;(root.querySelector(".atom-trace") as HTMLDetailsElement).open = true
+    elementOf(root.querySelector(".atom-trace"), HTMLDetailsElement).open = true
     HtmlLocator.click(role(root, "button", "log current plan (trace only)"))
     yield* wait(() =>
       assert.include(
@@ -366,7 +373,7 @@ it.live("the actual atoms=1 bundle mounts, releases a real hold and resets with 
       assert.include(root.textContent, "Armed: drop-reply")
       assert.include(root.textContent, "0 held deliveries")
       assert.strictEqual(HtmlLocator.queryAllByRole(root, "checkbox").length, 0)
-      assert.strictEqual((role(root, "textbox", "New todo") as HTMLInputElement).value, "")
+      assert.strictEqual(elementOf(role(root, "textbox", "New todo"), HTMLInputElement).value, "")
       assert.strictEqual(
         root.querySelector('.atom-trace button[aria-pressed="true"]')!.textContent,
         "trace all"
@@ -493,7 +500,7 @@ it.live(
       assert.include(root.querySelector(".chaos-saved")!.textContent, "Home exactly once")
       assert.include(root.querySelector(".chaos-saved")!.textContent, "Home")
       assert.strictEqual(
-        (role(root, "textbox", "New todo") as HTMLInputElement).value,
+        elementOf(role(root, "textbox", "New todo"), HTMLInputElement).value,
         "keep this next title"
       )
       assert.strictEqual(window.location.href, originalURL)

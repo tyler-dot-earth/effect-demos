@@ -1,3 +1,4 @@
+import { Record } from "effect"
 // The terminal screen's cases in src/ui/tui.cases.ts, run for real.
 import { OpenTuiPlay } from "@effect/ui-opentui/testing"
 import { describe, it } from "@effect/vitest"
@@ -22,7 +23,7 @@ const shows: Record<keyof typeof cases, Locator.Locator> = {
 }
 
 describe("terminal cases", () => {
-  for (const key of Object.keys(shows) as Array<keyof typeof cases>) {
+  for (const key of Record.keys(shows)) {
     it.effect(cases[key].name, () =>
       Effect.gen(function* () {
         const play = yield* OpenTuiPlay.fromCase(cases[key])

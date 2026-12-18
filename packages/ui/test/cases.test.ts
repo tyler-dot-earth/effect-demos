@@ -1,3 +1,4 @@
+import { Record } from "effect"
 // Every case in src/ui/web.cases.ts, run for real. The same ones the gallery
 // page shows.
 import { describe, it } from "@effect/vitest"
@@ -36,7 +37,7 @@ const shows: Record<keyof typeof cases, Locator.Locator> = {
 }
 
 describe("cases", () => {
-  for (const key of Object.keys(shows) as Array<keyof typeof cases>) {
+  for (const key of Record.keys(shows)) {
     it.effect(cases[key].name, () =>
       Effect.gen(function* () {
         const play = yield* HtmlPlay.fromCase(cases[key])

@@ -12,7 +12,8 @@ for (const entry of destinations.filter((entry) => entry.id !== "docs")) {
   it.live(`marks ${entry.label} consistently without inferring identity from pathname`, () =>
     Effect.gen(function* () {
       window.history.replaceState(null, "", "/index.html?as=sam&tab=history&secret=no")
-      const root = document.body.appendChild(document.createElement("div"))
+      const root = document.createElement("div")
+      document.body.append(root)
       yield* Effect.addFinalizer(() => Effect.sync(() => root.remove()))
       yield* BrowserHost.mountEffect(AppNavigation, { page: entry.id }, root)
       yield* Effect.promise(() =>

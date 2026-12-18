@@ -1,6 +1,6 @@
 // What a client can do and see, through the real typed client. Once straight
 // into the model, once over a real HTTP server.
-import * as Domain from "@alchemy.run/domain"
+import { protocolHttp } from "@alchemy.run/domain"
 import { NodeHttpServer } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { Effect, Fiber, Layer, Stream } from "effect"
@@ -59,10 +59,7 @@ const Served = Layer.unwrap(Effect.map(TodosApi, (api) => HttpServer.serve()(api
 )
 
 // The test server's HttpClient already points at it, hence no URL.
-const OverHttp = Domain.protocolHttp("").pipe(
-  Layer.provideMerge(Served),
-  Layer.provideMerge(sendAs(sam))
-)
+const OverHttp = protocolHttp("").pipe(Layer.provideMerge(Served), Layer.provideMerge(sendAs(sam)))
 
 it.live(
   "someone watching the list sees a change as it happens, over HTTP",

@@ -211,9 +211,10 @@ pnpm install --frozen-lockfile
 pnpm dev       # server: web UI at http://localhost:1337, API docs at /docs
 pnpm tui       # in a second terminal: the same app, in the terminal
 pnpm devtools  # optional: watch the terminal UI's insides at http://127.0.0.1:4774
-pnpm lint      # quick Oxlint check for unused imports and other mistakes
+pnpm format    # format the TypeScript sources and tests with Oxfmt
+pnpm lint      # type-aware Oxlint rules for the workspace
 pnpm typecheck # TypeScript and Effect diagnostics
-pnpm check     # lint, typecheck, tests, and the proof of the rules
+pnpm check     # check formatting, lint, types, tests, and the proof
 pnpm prove     # just the proof, with its report
 ```
 
@@ -1561,8 +1562,9 @@ packages/ui/test/
 No test needs `pnpm dev` or its stored data. Domain examples use fresh memory.
 [Transport tests](packages/domain/test/api.test.ts) start temporary local HTTP
 servers. The [history store suite](packages/server/test/history-store.test.ts)
-uses both memory and SQLite `:memory:` through the actual D1 prepared-statement
-wrapper and migrations. It does not test a running Cloudflare D1 service.
+runs the same cases against memory and a disposable Miniflare D1 binding.
+SQLite parses the migrations, then the local Worker applies them and runs the
+real D1 prepared statements and batches. These tests need no Cloudflare account.
 
 ### what the checks do not establish
 
@@ -1882,3 +1884,17 @@ Alchemy is copyright 2026 Functionless Corp. and licensed under the
 [Apache License 2.0](third_party/alchemy/LICENSE).
 See its [notice](third_party/alchemy/NOTICE) and
 [third-party licenses](third_party/alchemy/THIRD_PARTY_LICENSES.md).
+
+## Formatting and lint
+
+Run `pnpm format` to wrap TypeScript at 100 columns and `pnpm format:check`
+to check without writing. The [Oxlint config](oxlint.config.ts) extends
+[Cloudflare’s preset](https://github.com/cloudflare/oxlint-config) and runs
+type-aware rules alongside the separate Effect compiler check.
+TypeScript checks indexed reads so a missing item needs explicit handling.
+
+Four [anti-slop rules](tools/oxlint/anti-slop/README.md) cover blank lines,
+module mocks, tagged errors in catch handlers, and repeated comparisons in
+ternaries. For example, [olderIn](packages/ui/src/logic.ts) uses
+`Match.valueTags` to name each History paging state. The compiler checks that
+each state has a label.

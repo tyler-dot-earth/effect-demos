@@ -1,3 +1,4 @@
+import { Record } from "effect"
 import { HowItWorks } from "./learning/view.ts"
 import { casesLesson } from "./learning/labs.ts"
 // App-authored screen states, mounted with the installed BrowserCase API.
@@ -78,37 +79,37 @@ const main = (gallery: HTMLElement, mode: Mode) => {
     yield* BrowserHost.mountEffect(CasesHeading, {}, nav)
 
     for (const group of caseGroups) {
-      const section = gallery.appendChild(document.createElement("section"))
+      const section = appendElement(gallery, "section")
       section.className = "case-group"
       section.setAttribute("aria-label", group.title)
-      section.appendChild(document.createElement("h2")).textContent = group.title
-      section.appendChild(document.createElement("p")).textContent = group.description
-      const list = section.appendChild(document.createElement("div"))
+      appendElement(section, "h2").textContent = group.title
+      appendElement(section, "p").textContent = group.description
+      const list = appendElement(section, "div")
       list.className = "case-list"
 
-      for (const key of Object.keys(caseCatalog) as Array<keyof typeof cases>) {
+      for (const key of Record.keys(caseCatalog)) {
         const info = caseCatalog[key]
 
         if (info.group !== group.id) {
           continue
         }
 
-        const frame = list.appendChild(document.createElement("details"))
+        const frame = appendElement(list, "details")
         frame.className = "case-card"
         frame.dataset.case = key
         frame.open = key === "empty"
-        const summary = frame.appendChild(document.createElement("summary"))
-        summary.appendChild(document.createElement("h3")).textContent = info.label
-        const description = summary.appendChild(document.createElement("span"))
+        const summary = appendElement(frame, "summary")
+        appendElement(summary, "h3").textContent = info.label
+        const description = appendElement(summary, "span")
         description.className = "case-description"
         description.textContent = info.description
-        const view = frame.appendChild(document.createElement("div"))
+        const view = appendElement(frame, "div")
         view.className = "case-view"
-        const source = view.appendChild(document.createElement("p"))
+        const source = appendElement(view, "p")
         source.className = "case-source"
         source.textContent = ("domain" in info ? "In-memory domain" : "Controlled fixture") + " · "
-        source.appendChild(document.createElement("code")).textContent = cases[key].name
-        yield* BrowserCase.mount(cases[key], view.appendChild(document.createElement("div")))
+        appendElement(source, "code").textContent = cases[key].name
+        yield* BrowserCase.mount(cases[key], appendElement(view, "div"))
       }
     }
 
@@ -119,7 +120,20 @@ const main = (gallery: HTMLElement, mode: Mode) => {
 const search = new URLSearchParams(window.location.search)
 const mode = caseMode(search)
 
-export const runningCases = main(document.getElementById("cases")!, mode).pipe(
+const root = document.getElementById("cases")
+
+if (root === null) {
+  throw new Error("Missing cases container")
+}
+
+export const runningCases = main(root, mode).pipe(
   Effect.provide(Router.memory({ routes: AppRoute })),
   Effect.runFork
 )
+
+function appendElement<K extends keyof HTMLElementTagNameMap>(parent: Element, tag: K) {
+  const node = document.createElement(tag)
+  parent.append(node)
+
+  return node
+}

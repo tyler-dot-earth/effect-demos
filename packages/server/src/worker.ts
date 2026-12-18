@@ -5,8 +5,8 @@
 //   /docs, /<Name>  plain HTTP + OpenAPI
 //   /mcp            the same calls as tools for agents
 //   everything else the files in public/ (the web UI)
-import * as Cloudflare from "@alchemy.run/cloudflare"
-import * as DomainCloudflare from "@alchemy.run/domain/Cloudflare"
+import { D1, Worker } from "@alchemy.run/cloudflare"
+import { layerDurableObjects } from "@alchemy.run/domain/Cloudflare"
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServerRequest } from "effect/http"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
@@ -25,12 +25,10 @@ import { SessionLive } from "@todos/domain/session.ts"
 const TodosLive = Todos.layer(TodosHandlers).pipe(
   Layer.provide(Layer.merge(HistoryStoreD1, NotifierLog)),
   Layer.provideMerge(SessionLive),
-  Layer.provide(
-    Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding)
-  )
+  Layer.provide(Layer.mergeAll(layerDurableObjects(), D1.QueryDatabaseBinding))
 )
 
-export default class TodosWorker extends Cloudflare.Worker<TodosWorker>()(
+export default class TodosWorker extends Worker<TodosWorker>()(
   "TodosWorker",
   { main: import.meta.url, assets: "./public" },
   Effect.gen(function* () {

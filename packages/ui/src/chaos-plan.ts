@@ -15,11 +15,13 @@ export const Fault = Schema.Literals([
   "duplicate"
 ])
 
+export const MarkFault = Schema.Literals([...Fault.literals, "refuse"])
+
 export const Rule = Schema.Union([
   Schema.Struct({ target: Schema.Literal("AddTodo"), fault: Fault }),
   Schema.Struct({
     target: Schema.Literal("MarkTodo"),
-    fault: Schema.Literals([...Fault.literals, "refuse"])
+    fault: MarkFault
   })
 ])
 
@@ -65,7 +67,7 @@ export const Action = Schema.TaggedUnion({
   Call: {
     id: Identity,
     call: Call,
-    fault: Schema.Literals([...Fault.literals, "refuse"]),
+    fault: MarkFault,
     delay: Millis
   },
   Settle: { id: Identity, deliver: Schema.Boolean },
@@ -161,10 +163,16 @@ export const samplePlan = (seed: number) =>
     seed,
     count: 1
   }).pipe(
-    Effect.map(([choice]) => ({
-      latency: choice.latency,
-      rules: [{ target: "AddTodo" as const, fault: choice.fault }]
-    }))
+    Effect.map(([choice]) => {
+      if (!choice) {
+        throw new Error("Expected one fault sample for seed " + seed)
+      }
+
+      return {
+        latency: choice.latency,
+        rules: [{ target: "AddTodo" as const, fault: choice.fault }]
+      }
+    })
   )
 
 export const scenarios = {

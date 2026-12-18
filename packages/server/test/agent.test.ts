@@ -1,7 +1,7 @@
 import { guest } from "@todos/domain/Actor.ts"
 // The agent side: the same Api as tools, in process and over MCP.
 import { assert, it } from "@effect/vitest"
-import { Effect, Layer, Stream } from "effect"
+import { Effect, Layer, Stream, Schema } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { toolsFor } from "../src/agent.ts"
 import { actorHeader } from "@todos/domain/Session.middleware.ts"
@@ -13,13 +13,15 @@ const callAs = (me: typeof sam) =>
   Effect.gen(function* () {
     const { toolkit, layer } = toolsFor(me)
     // The handlers hold a client, so they live as long as the test.
-    const tools = yield* Effect.provide(toolkit, yield* Layer.build(layer))
+    const services = yield* Layer.build(layer)
+    const tools = yield* Effect.provide(toolkit, services)
 
     return {
       names: Object.keys(tools.tools).sort(),
-      call: (name: string, params: object) =>
-        tools.handle(name, params as never).pipe(
+      call: (name: string, params: Schema.Json) =>
+        tools.handle(name, params).pipe(
           Effect.flatMap(Stream.runLast),
+          Effect.setContext(services),
           Effect.map((last) => {
             const { encodedResult, isFailure } =
               last._tag === "Some" ? last.value : { encodedResult: undefined, isFailure: true }
@@ -71,7 +73,12 @@ it.live("an agent works the list through tools, refused where a person would be"
 
     const history = yield* asSam.call("TodosApi_RecentHistory_ask", { input: {}, take: 5 })
     assert.isFalse(history.isFailure)
-    assert.lengthOf((history.result as { entries: Array<unknown> }).entries, 1)
+    assert.lengthOf(
+      Schema.decodeUnknownSync(Schema.Struct({ entries: Schema.Array(Schema.Unknown) }))(
+        history.result
+      ).entries,
+      1
+    )
   }).pipe(Effect.scoped, Effect.provide(TodosInMemory))
 )
 
@@ -97,17 +104,25 @@ it.live("serves the tools over MCP, signed in by the same header", () =>
       me?: string
     ) =>
       Effect.promise(async () => {
+        const headers = new Headers({
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-method": method
+        })
+
+        if (params.name !== undefined) {
+          headers.set("mcp-name", params.name)
+        }
+
+        if (me !== undefined) {
+          headers.set(actorHeader, me)
+        }
+
         const response = await handler(
           new Request("http://test/mcp", {
             method: "POST",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json, text/event-stream",
-              "mcp-protocol-version": "2026-07-28",
-              "mcp-method": method,
-              ...(params.name === undefined ? {} : { "mcp-name": params.name }),
-              ...(me === undefined ? {} : { [actorHeader]: me })
-            },
+            headers,
             body: JSON.stringify({
               jsonrpc: "2.0",
               id: 1,

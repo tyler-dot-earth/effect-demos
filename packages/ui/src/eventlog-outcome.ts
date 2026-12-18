@@ -3,17 +3,25 @@ import type { Draft, Exchange } from "./eventlog-lab.ts"
 
 type Task = typeof Draft.Type
 
+export const seededTask = (task: Task | null) => {
+  if (!task) {
+    throw new Error("Expected a seeded draft on each device")
+  }
+
+  return task
+}
+
 export const sameTask = (a: Task | null, b: Task | null) =>
   a === b || (a !== null && b !== null && a.title === b.title && a.done === b.done)
 
 export const describeExchange = (exchange: typeof Exchange.Type, base: Task) => {
   const { before, after, added } = exchange
 
-  const a = before.A.fields!,
-    b = before.B.fields!
+  const a = seededTask(before.A.fields),
+    b = seededTask(before.B.fields)
 
-  const merged = after.A.fields!,
-    whole = after.A.whole!
+  const merged = seededTask(after.A.fields),
+    whole = seededTask(after.A.whole)
 
   const converged = sameTask(merged, after.B.fields) && sameTask(whole, after.B.whole)
 
@@ -39,63 +47,108 @@ export const describeExchange = (exchange: typeof Exchange.Type, base: Task) => 
       [a.title, b.title].filter((title) => title !== base.title).includes(merged.title)) &&
     (!checked || merged.done !== base.done)
 
+  const summary = () => {
+    if (!converged) {
+      return {
+        heading: "The devices still differ",
+        note: "Inspect the raw states below before drawing a conclusion."
+      }
+    }
+
+    if (added === 0) {
+      return {
+        heading: "Already in sync",
+        note: "Nothing new to exchange. Syncing again did not add journal entries."
+      }
+    }
+
+    if (conflict) {
+      return {
+        heading: "One title has to win",
+        note: "The two titles can’t both fill one title field. The higher entry ID decides."
+      }
+    }
+
+    if (kept && separateFields) {
+      return {
+        heading: "Both edits survived",
+        note: "Each device changed a different field, so merging kept both."
+      }
+    }
+
+    const heading =
+      kept && (renamed || checked) ? "Your saved changes arrived" : "See what survived"
+
+    if (sameRename) {
+      return { heading, note: "Both devices saved the same title, so there was no title conflict." }
+    }
+
+    if (!renamed && !checked) {
+      return { heading, note: "No saved field values changed." }
+    }
+
+    if (!kept) {
+      return { heading, note: "Some saved changes are missing. Inspect the states below." }
+    }
+
+    if (renamed && checked) {
+      return { heading, note: "The title and completion changes survived the field merge." }
+    }
+
+    return {
+      heading,
+      note: renamed
+        ? "Only the title changed. It reached both devices."
+        : "Only completion changed. It reached both devices."
+    }
+  }
+
+  const fieldResult = () => {
+    if (!converged) {
+      return "The device results differ. Inspect the raw states before deciding what survived."
+    }
+
+    if (conflict) {
+      return "Only one title fits. The higher entry ID kept “" + merged.title + "”."
+    }
+
+    if (!kept) {
+      return "Not every saved change is present. Inspect the actual states below."
+    }
+
+    if (sameRename && !checked) {
+      return "Both devices saved the same rename. There was no title conflict."
+    }
+
+    if (renamed && checked) {
+      return "The rename and completion are both here."
+    }
+
+    if (renamed) {
+      return "The saved rename survived. There was no competing title."
+    }
+
+    return checked
+      ? "The completion change survived. There was no competing field edit."
+      : "No saved fields changed."
+  }
+
+  const wholeResult = lost.length > 0 ? lost.join(" ") : "No saved edit was lost in this exchange."
+
   return {
-    heading: !converged
-      ? "The devices still differ"
-      : added === 0
-        ? "Already in sync"
-        : conflict
-          ? "One title has to win"
-          : kept && separateFields
-            ? "Both edits survived"
-            : kept && (renamed || checked)
-              ? "Your saved changes arrived"
-              : "See what survived",
-    note: !converged
-      ? "Inspect the raw states below before drawing a conclusion."
-      : added === 0
-        ? "Nothing new to exchange. Syncing again did not add journal entries."
-        : conflict
-          ? "The two titles can’t both fill one title field. The higher entry ID decides."
-          : kept && separateFields
-            ? "Each device changed a different field, so merging kept both."
-            : sameRename
-              ? "Both devices saved the same title, so there was no title conflict."
-              : kept && renamed && checked
-                ? "The title and completion changes survived the field merge."
-                : kept && renamed
-                  ? "Only the title changed. It reached both devices."
-                  : kept && checked
-                    ? "Only completion changed. It reached both devices."
-                    : !renamed && !checked
-                      ? "No saved field values changed."
-                      : "Some saved changes are missing. Inspect the states below.",
+    ...summary(),
     whole: conflict
       ? "The higher entry ID kept “" + whole.title + "” for the whole task."
-      : lost.length > 0
-        ? lost.join(" ")
-        : "No saved edit was lost in this exchange.",
-    fields: !converged
-      ? "The device results differ. Inspect the raw states before deciding what survived."
-      : conflict
-        ? "Only one title fits. The higher entry ID kept “" + merged.title + "”."
-        : !kept
-          ? "Not every saved change is present. Inspect the actual states below."
-          : sameRename && !checked
-            ? "Both devices saved the same rename. There was no title conflict."
-            : renamed && checked
-              ? "The rename and completion are both here."
-              : renamed
-                ? "The saved rename survived. There was no competing title."
-                : checked
-                  ? "The completion change survived. There was no competing field edit."
-                  : "No saved fields changed."
+      : wholeResult,
+    fields: fieldResult()
   }
 }
 
-// Three candidates leave two distinct choices even after a previous conflict.
-export const conflictTitles = (base: string) => {
-  const candidates = ["Oat milk", "Almond milk", "Soy milk"].filter((title) => title !== base)
+// Use the first two alternatives distinct from the current title.
+export const conflictTitles = (base: string): readonly [string, string] => {
+  if (base === "Oat milk") {
+    return ["Almond milk", "Soy milk"]
+  }
 
-  return [candidates[0], candidates[1]] as const
+  return ["Oat milk", base === "Almond milk" ? "Soy milk" : "Almond milk"]
 }

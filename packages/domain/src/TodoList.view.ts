@@ -6,7 +6,7 @@ export { ListId } from "./List.ts"
 
 // The read side: a view folds events from every todo into the list people see.
 // It's what the UIs watch. Nobody reads the aggregate directly.
-import * as Domain from "@alchemy.run/domain"
+import { View } from "@alchemy.run/domain"
 import { Effect, Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { Title } from "./Title.ts"
@@ -25,7 +25,7 @@ export const TodoItem = Schema.Struct({
   offeredTo: Schema.NullOr(Actor)
 })
 
-export interface TodoItem extends Schema.Schema.Type<typeof TodoItem> {}
+export type TodoItem = typeof TodoItem.Type
 
 type ListState = { readonly todos: ReadonlyArray<TodoItem> }
 
@@ -33,7 +33,7 @@ const change = (list: ListState, id: TodoId, patch: Partial<TodoItem>): ListStat
   todos: list.todos.map((todo) => (todo.id === id ? { ...todo, ...patch } : todo))
 })
 
-export class TodoList extends Domain.View(
+export class TodoList extends View(
   "TodoList",
   {
     from: [Todo],

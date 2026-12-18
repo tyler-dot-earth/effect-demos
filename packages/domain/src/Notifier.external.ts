@@ -1,7 +1,7 @@
 // Telling someone a todo is on offer happens outside the model: email, a chat
 // message, a push. The model only says what it asks for. An adapter does it
 // (src/notifier.ts logs it), and stories answer it themselves.
-import * as Domain from "@alchemy.run/domain"
+import { ExternalSystem } from "@alchemy.run/domain"
 import { Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { Title } from "./Title.ts"
@@ -15,7 +15,7 @@ export const OfferedNotice = Schema.Struct({
   title: Title
 })
 
-export class Notifier extends Domain.ExternalSystem(
+export class Notifier extends ExternalSystem(
   "Notifier",
   {
     offered: { args: OfferedNotice.fields, error: NotifierDown }

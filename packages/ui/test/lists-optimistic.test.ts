@@ -67,6 +67,6 @@ it.effect("a late Home optimistic refusal never patches Work or surfaces its err
     yield* play.expect(Locator.text("that one isn't yours")).toHaveCount(0)
     yield* play.click(HtmlLocator.role("button", { name: "Home" }))
     yield* play.expect(home).toBeChecked(false)
-    assert.strictEqual((yield* original.TodoList.get(work))!.todos[0].done, false)
+    assert.strictEqual((yield* original.TodoList.get(work))?.todos[0]?.done, false)
   }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })]))
 )

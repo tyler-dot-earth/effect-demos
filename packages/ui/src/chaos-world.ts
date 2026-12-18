@@ -1,6 +1,7 @@
 import { work } from "@todos/domain/List.ts"
 // A disposable world. Faults live at its client boundary, before TodosUi.
-import * as InMemory from "@alchemy.run/domain/InMemory"
+import { make as makeInMemory } from "@alchemy.run/domain/InMemory"
+import type { Control as MemoryControl } from "@alchemy.run/domain/InMemory"
 import {
   Cause,
   Clock,
@@ -35,6 +36,19 @@ import { DisposableDomainFibers } from "./chaos-fibers.ts"
 import { makeRecording } from "./chaos-recording.ts"
 import { lostReplyPlan, samplePlan } from "./chaos-plan.ts"
 import type { Action, Call, Plan, Recording } from "./chaos-plan.ts"
+
+const enter = (playback?: Playback) =>
+  playback ? Deferred.succeed(playback.entered, undefined).pipe(Effect.asVoid) : Effect.void
+
+const progress = (phase: "Running" | "Held" | "Done", playback?: Playback) =>
+  playback ? SubscriptionRef.set(playback.phase, phase) : Effect.void
+
+const quiescent = (task: Playback) =>
+  SubscriptionRef.changes(task.phase).pipe(
+    Stream.filter((phase) => phase !== "Running"),
+    Stream.take(1),
+    Stream.runDrain
+  )
 
 type Client = typeof TodosApi.Client.Service
 
@@ -143,12 +157,16 @@ type Held = { readonly gate: Deferred.Deferred<boolean>; readonly playback?: Pla
 type Control = Extract<Action, { _tag: "Plan" | "Network" | "Pause" | "Settle" }>
 
 const claimPlan = (plan: Plan, target: Call["target"]) => {
-  const index = plan.rules.findIndex((rule) => rule.target === target)
+  const rule = plan.rules.find((rule) => rule.target === target)
+
+  if (!rule) {
+    return { fault: "pass" as const, delay: plan.latency, plan }
+  }
 
   return {
-    fault: index < 0 ? ("pass" as const) : plan.rules[index].fault,
+    fault: rule.fault,
     delay: plan.latency,
-    plan: { ...plan, rules: plan.rules.filter((_, i) => i !== index) }
+    plan: { ...plan, rules: plan.rules.toSpliced(plan.rules.indexOf(rule), 1) }
   }
 }
 
@@ -156,7 +174,7 @@ const evidenceKey = ["sandbox-evidence"] as const
 
 const makeChaos = (
   original: Client,
-  control: InMemory.Control,
+  control: MemoryControl,
   reactivity: Reactivity.Reactivity,
   initial: Plan = lostReplyPlan
 ) =>
@@ -221,12 +239,6 @@ const makeChaos = (
         .record(action)
         .pipe(Effect.flatMap((full) => (full ? set({ recordingFull: true }) : Effect.void)))
 
-    const enter = (playback?: Playback) =>
-      playback ? Deferred.succeed(playback.entered, undefined).pipe(Effect.asVoid) : Effect.void
-
-    const progress = (phase: "Running" | "Held" | "Done", playback?: Playback) =>
-      playback ? SubscriptionRef.set(playback.phase, phase) : Effect.void
-
     const hold = (pending: Pending, playback?: Playback) =>
       Effect.acquireUseRelease(
         Effect.gen(function* () {
@@ -235,10 +247,7 @@ const makeChaos = (
           const added = yield* Ref.modify(holds, (current) =>
             current.size >= 16
               ? [false, current]
-              : [
-                  true,
-                  new Map(current).set(pending.id, { gate, ...(playback ? { playback } : {}) })
-                ]
+              : [true, new Map(current).set(pending.id, playback ? { gate, playback } : { gate })]
           )
 
           if (!added) {
@@ -587,13 +596,6 @@ const makeChaos = (
       })
     }).pipe(Effect.catch(() => trace("backend", "evidence read failed; no truth inferred")))
 
-    const quiescent = (task: Playback) =>
-      SubscriptionRef.changes(task.phase).pipe(
-        Stream.filter((phase) => phase !== "Running"),
-        Stream.take(1),
-        Stream.runDrain
-      )
-
     const replay = (value: Recording) =>
       Effect.gen(function* () {
         if (!(yield* claim("replaying"))) {
@@ -721,7 +723,7 @@ const makeChaos = (
 export const ChaosWorldLayer = Layer.unwrap(
   Effect.gen(function* () {
     const clock = yield* Clock.Clock
-    const memory = InMemory.make({ now: () => clock.currentTimeMillisUnsafe() })
+    const memory = makeInMemory({ now: () => clock.currentTimeMillisUnsafe() })
     const reactivity = yield* Reactivity.make
 
     // Projection success covers scheduled clears too. Duplicate receipts create no

@@ -77,6 +77,10 @@ const Readers = Html.component({
     )
 })
 
+const observedSecondCommit = Schema.is(
+  Schema.Struct({ state: Schema.Struct({ observedCommit: Schema.Literal(2) }) })
+)
+
 const shared = (play: { root: { log(): ReadonlyArray<MessageLog.Entry> } }, name: string) =>
   play.root
     .log()
@@ -137,12 +141,12 @@ it.effect(
         yield* one.world.tracePlan
       }
 
-      yield* until(
-        () =>
-          shared(play, "AtomDemoTrace").length > traces &&
-          (shared(play, "AtomDemoTrace").at(-1)!.shared!.trace as ReadonlyArray<unknown>).length ===
-            21
-      )
+      yield* until(() => {
+        const updates = shared(play, "AtomDemoTrace")
+        const trace = updates.at(-1)?.shared?.trace
+
+        return updates.length > traces && Array.isArray(trace) && trace.length === 21
+      })
       assert.deepStrictEqual(
         ["AtomDemoControls", "AtomDemoHeld", "AtomDemoCount"].map(
           (name) => shared(play, name).length
@@ -168,9 +172,11 @@ it.effect(
 
       const traceModel = play.root
         .log()
-        .findLast(
-          (row) => row._tag === "Update" && row.path.endsWith("/AtomDemoTrace[]")
-        ) as MessageLog.Update
+        .findLast((row) => row._tag === "Update" && row.path.endsWith("/AtomDemoTrace[]"))
+
+      if (traceModel?._tag !== "Update") {
+        assert.fail("No trace update")
+      }
 
       assert.deepStrictEqual(traceModel.model, { filter: "backend" })
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
@@ -199,6 +205,8 @@ it.effect(
       yield* until(() => shared(play, "AtomDemoCount").at(-1)?.shared?.count === 2)
       yield* play.expect(Locator.text("2 held deliveries")).toExist()
       const held = (yield* SubscriptionRef.get(one.world.state)).pending
+      assert.isDefined(held[0])
+      assert.isDefined(held[1])
       yield* play.click(HtmlLocator.role("button", { name: "release " + held[1].id }))
       yield* Fiber.join(second)
       yield* until(() => shared(play, "AtomDemoCount").at(-1)?.shared?.count === 1)
@@ -388,13 +396,7 @@ it.effect(
       yield* play.type(draft, "later add")
       yield* play.submit(draft)
       yield* until(() =>
-        play.root
-          .log()
-          .some(
-            (row) =>
-              row._tag === "Update" &&
-              (row.model as { state?: { observedCommit?: number } })?.state?.observedCommit === 2
-          )
+        play.root.log().some((row) => row._tag === "Update" && observedSecondCommit(row.model))
       )
       yield* play
         .expect(Locator.text("Newer commits observed. Inspect again for current evidence."))

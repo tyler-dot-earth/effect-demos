@@ -9,6 +9,8 @@ import { Actor } from "./Actor.ts"
 import { Title } from "./Title.ts"
 import { TodoId } from "./Todo.id.ts"
 
+const at = (row: { readonly entry: HistoryEntry }) => DateTime.toEpochMillis(row.entry.at)
+
 export const HistoryEntry = Schema.Struct({
   // Which event this came from, so saving it twice can't make two entries.
   id: Schema.String,
@@ -31,7 +33,7 @@ export const HistoryEntry = Schema.Struct({
   at: Schema.DateTimeUtc
 })
 
-export interface HistoryEntry extends Schema.Schema.Type<typeof HistoryEntry> {}
+export type HistoryEntry = typeof HistoryEntry.Type
 
 export class HistoryStore extends Context.Service<
   HistoryStore,
@@ -76,9 +78,7 @@ export const startOf = (after: string | undefined, list: ListId = home): Positio
 
   const [at, seq] = [Number(time), Number(position)]
 
-  return Number.isSafeInteger(at) && Number.isSafeInteger(seq)
-    ? { at: at, seq: seq }
-    : { at: -1, seq: -1 }
+  return Number.isSafeInteger(at) && Number.isSafeInteger(seq) ? { at, seq } : { at: -1, seq: -1 }
 }
 
 // A page from up to one row more than asked for: that one says there's more.
@@ -121,7 +121,6 @@ export const HistoryStoreMemory = Layer.sync(HistoryStore, () => {
     page: ({ after, take }, list = home) =>
       Effect.sync(() => {
         const start = startOf(after, list)
-        const at = (row: { readonly entry: HistoryEntry }) => DateTime.toEpochMillis(row.entry.at)
 
         return pageFrom(
           Array.from(saved.values())

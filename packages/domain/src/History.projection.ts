@@ -5,7 +5,7 @@ import { listOf } from "./List.ts"
 //
 //   events ──▶ History ──▶ HistoryStore (the database)
 //                 └──────▶ HistoryFeed (tells the UIs)
-import * as Domain from "@alchemy.run/domain"
+import { Projection } from "@alchemy.run/domain"
 import { Effect, Match } from "effect"
 import { TodoAdded } from "./AddTodo.command.ts"
 import { TodoCleared } from "./ClearTodo.command.ts"
@@ -18,7 +18,7 @@ import { OfferWithdrawn, TodoHandedOver } from "./SettleOffer.command.ts"
 import { Todo } from "./Todo.aggregate.ts"
 import { ListId } from "./TodoList.view.ts"
 
-export class History extends Domain.Projection(
+export class History extends Projection(
   "History",
   {
     from: [Todo],

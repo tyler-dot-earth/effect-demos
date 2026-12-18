@@ -7,7 +7,7 @@ import { TestClock } from "effect/testing"
 import { Component, MessageLog, Router } from "effect/ui"
 import { BrowserHost } from "effect/ui/html"
 import { HtmlLocator } from "effect/ui/html/testing"
-import * as InspectorHistory from "../../../node_modules/@effect/ui-devtools/dist/internal/history.js"
+import { make as makeInspectorHistory } from "../../../node_modules/@effect/ui-devtools/dist/internal/history.js"
 import { NotYours } from "@todos/domain/NotYours.rejection.ts"
 import { TodosUi } from "../src/data.ts"
 import { AppRoute, TodoMessage } from "../src/logic.ts"
@@ -19,29 +19,33 @@ const calls: Array<{
   node: HTMLElement
   frames: Array<Keyframe>
   options: KeyframeAnimationOptions
-  animation: Animation
+  animation: {
+    currentTime: number
+    finished: Promise<void>
+    cancel: Animation["cancel"]
+    effect: Pick<AnimationEffect, "updateTiming">
+  }
 }> = []
 
 const originalAnimate = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "animate")
-let media: EventTarget & { matches: boolean }
+let media: MediaQueryList
+let reducedMotion = false
 
 beforeEach(() => {
   calls.length = 0
-  media = Object.assign(new EventTarget(), { matches: false })
-  vi.spyOn(window, "matchMedia").mockReturnValue(media as MediaQueryList)
+  reducedMotion = false
+  media = window.matchMedia("(prefers-reduced-motion: reduce)")
+  vi.spyOn(media, "matches", "get").mockImplementation(() => reducedMotion)
+  vi.spyOn(window, "matchMedia").mockReturnValue(media)
   Object.defineProperty(HTMLElement.prototype, "animate", {
     configurable: true,
-    value: function (
-      this: HTMLElement,
-      frames: Array<Keyframe>,
-      options: KeyframeAnimationOptions
-    ) {
+    value(this: HTMLElement, frames: Array<Keyframe>, options: KeyframeAnimationOptions) {
       const animation = {
         currentTime: 0,
         finished: Promise.resolve(),
-        cancel: vi.fn(),
-        effect: { updateTiming: vi.fn() }
-      } as unknown as Animation
+        cancel: vi.fn<Animation["cancel"]>(),
+        effect: { updateTiming: vi.fn<AnimationEffect["updateTiming"]>() }
+      }
 
       calls.push({ node: this, frames, options, animation })
 
@@ -82,7 +86,7 @@ it.effect(
         todos: SubscriptionRef.changes(rows).pipe(Stream.map((todos) => listOf(...todos)))
       })
 
-      const history = InspectorHistory.make(1000)
+      const history = makeInspectorHistory(1000)
       const log = MessageLog.makeMemory()
       let controlled: BrowserHost.Controllable | undefined
 
@@ -244,7 +248,7 @@ it.effect("steps under reduced motion and updates easing without restarting", ()
   Effect.gen(function* () {
     document.body.innerHTML = '<div id="motion"></div>'
     const container = document.getElementById("motion")!
-    media.matches = true
+    reducedMotion = true
     const rows = yield* SubscriptionRef.make([milk])
 
     const backend = fakeServer({
@@ -261,10 +265,11 @@ it.effect("steps under reduced motion and updates easing without restarting", ()
     )
     yield* SubscriptionRef.set(rows, [{ ...milk, done: true }])
     yield* wait(() => assert.strictEqual(calls.length, 1))
+    assert.isDefined(calls[0])
     assert.strictEqual(calls[0].options.easing, "steps(10, end)")
-    media.matches = false
+    reducedMotion = false
     media.dispatchEvent(new Event("change"))
-    assert.deepStrictEqual(vi.mocked(calls[0].animation.effect!.updateTiming).mock.calls, [
+    assert.deepStrictEqual(vi.mocked(calls[0].animation.effect.updateTiming).mock.calls, [
       [{ easing: "linear" }]
     ])
     assert.strictEqual(calls.length, 1)

@@ -1,14 +1,14 @@
 // The same Api as plain HTTP + JSON, with an OpenAPI document, for curl and
 // anything that isn't TypeScript, plus the MCP endpoint for agents.
 // Only what's listed gets an endpoint.
-import * as DomainHttp from "@alchemy.run/domain/Http"
+import { toHttpApi } from "@alchemy.run/domain/Http"
 import { Layer } from "effect"
 import { Etag, HttpPlatform } from "effect/http"
 import { HttpApiBuilder, HttpApiScalar } from "effect/http-api"
 import { TodosMcp } from "./agent.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 
-export const TodosHttp = DomainHttp.toHttpApi(TodosApi, {
+export const TodosHttp = toHttpApi(TodosApi, {
   expose: [
     "MoveTodo",
     "AddTodo",

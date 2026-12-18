@@ -2,11 +2,11 @@ import { home } from "@todos/domain/List.ts"
 // The history database: Cloudflare D1 (SQLite). This declaration is all it
 // takes for Alchemy to create it and run the files in migrations/, on your
 // machine under `alchemy dev`.
-import * as Cloudflare from "@alchemy.run/cloudflare"
+import { D1 } from "@alchemy.run/cloudflare"
 import { DateTime, Effect, Layer, Schema } from "effect"
 import { HistoryEntry, HistoryStore, pageFrom, startOf } from "@todos/domain/HistoryStore.ts"
 
-const HistoryDatabase = Cloudflare.D1.Database("history", { migrations: "./migrations" })
+const HistoryDatabase = D1.Database("history", { migrations: "./migrations" })
 
 // A row as SQLite returns it: the time is a number of milliseconds, and the
 // rowid is its place in the saving order.
@@ -20,9 +20,7 @@ const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 
 // The store over any D1 client: the Worker's binding below, or a local SQLite
 // in test/history-store.test.ts.
-export const historyStoreOver = (
-  db: Cloudflare.D1.QueryDatabaseClient
-): HistoryStore["Service"] => {
+export const historyStoreOver = (db: D1.QueryDatabaseClient): HistoryStore["Service"] => {
   const insert = db.prepare(
     "INSERT INTO history (list_id, id, todo_id, change, title, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (list_id, id) DO NOTHING"
   )
@@ -78,6 +76,6 @@ export const historyStoreOver = (
 export const HistoryStoreD1 = Layer.effect(
   HistoryStore,
   Effect.gen(function* () {
-    return historyStoreOver(yield* Cloudflare.D1.QueryDatabase(yield* HistoryDatabase))
+    return historyStoreOver(yield* D1.QueryDatabase(yield* HistoryDatabase))
   })
 )

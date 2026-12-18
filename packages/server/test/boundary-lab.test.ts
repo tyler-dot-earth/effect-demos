@@ -16,10 +16,12 @@ beforeEach(() => {
   requests = 0
 
   for (const name of ["fetch", "WebSocket", "XMLHttpRequest"]) {
-    vi.stubGlobal(name, function () {
+    function rejectNetwork() {
       requests++
       throw new Error("boundary lab attempted network via " + name)
-    })
+    }
+
+    vi.stubGlobal(name, rejectNetwork)
   }
 })
 
@@ -44,6 +46,9 @@ it.live("real generated HTTP schema, middleware and occupied-ID refusals append 
       rows.map((row) => row.todos),
       [0, 0, 1, 1]
     )
+    assert.isDefined(rows[1])
+    assert.isDefined(rows[2])
+    assert.isDefined(rows[3])
     assert.deepStrictEqual(rows[1].body, { _tag: "Unauthorized" })
     assert.propertyVal(rows[2].body, "version", 1)
     assert.deepStrictEqual(rows[3].body, { _tag: "TodoIdTaken" })
@@ -58,6 +63,10 @@ it.live(
       const report = yield* clientIdentityExamples
       assert.isTrue(report.independentClients)
       const [same, distinct, changed, occupied] = report.rows
+      assert.isDefined(same)
+      assert.isDefined(distinct)
+      assert.isDefined(changed)
+      assert.isDefined(occupied)
 
       const receipts = same.outcomes.map((result) => {
         if (result._tag !== "Accepted") {
@@ -67,6 +76,8 @@ it.live(
         return result.receipt
       })
 
+      assert.lengthOf(receipts, 2)
+      assert.isDefined(receipts[0])
       assert.deepStrictEqual(receipts[0], receipts[1])
       assert.strictEqual(receipts[0].version, 1)
       assert.strictEqual(same.evidence.commits, 1)
@@ -99,6 +110,7 @@ it.live(
       }
 
       const failure = changed.outcomes[0]
+      assert.isDefined(failure)
 
       if (failure._tag !== "Refused") {
         return assert.fail("expected changed-input refusal")
@@ -106,6 +118,7 @@ it.live(
 
       assert.instanceOf(failure.error, CommandIdReused)
       const taken = occupied.outcomes[0]
+      assert.isDefined(taken)
 
       if (taken._tag !== "Refused") {
         return assert.fail("expected occupied-ID refusal")
@@ -147,6 +160,8 @@ it.live(
 
       assert.strictEqual(formatBoundaryExamples(reordered), text)
       const fresh = yield* httpBoundaryExamples
+      assert.isDefined(fresh[0])
+      assert.isDefined(fresh[2])
       assert.strictEqual(fresh[0].commitsBefore, 0)
       assert.strictEqual(fresh[2].commitsAfter, 1)
       assert.strictEqual(requests, 0)

@@ -1,6 +1,6 @@
 // A pretend server for showing a screen on its own. Web and terminal cases both
 // use it, and so do the scenes and the random-model test.
-import * as Domain from "@alchemy.run/domain"
+import { InMemory } from "@alchemy.run/domain"
 import { Data, DateTime, Effect, Layer, Option, Stream } from "effect"
 import type { Actor } from "@todos/domain/Actor.ts"
 import { HistoryStoreMemory } from "@todos/domain/HistoryStore.ts"
@@ -64,7 +64,7 @@ export const serverDown = Stream.fail(ListFailure.Unknown())
 // about, and for making real data (see `afterwards`).
 // It checks who's asking, as the Worker does.
 const World = Todos.layer(TodosHandlers.pipe(Layer.provide(HistoryStoreMemory))).pipe(
-  Layer.provide(Layer.merge(Domain.InMemory, NotifierNowhere)),
+  Layer.provide(Layer.merge(InMemory, NotifierNowhere)),
   Layer.provideMerge(SessionLive)
 )
 

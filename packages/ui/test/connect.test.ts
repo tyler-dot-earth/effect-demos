@@ -1,5 +1,5 @@
 // Actual connect.ts protocol against a disposable loopback server, never a preview.
-import * as Domain from "@alchemy.run/domain"
+import { protocolWebSocket } from "@alchemy.run/domain"
 import { NodeHttpServer } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { Context, Deferred, Effect, Fiber, Layer, Stream } from "effect"
@@ -158,7 +158,7 @@ it.live(
 
       const context = yield* Layer.build(
         TodosApi.layerClient.pipe(
-          Layer.provide(Domain.protocolWebSocket(url + "/api")),
+          Layer.provide(protocolWebSocket(url + "/api")),
           Layer.provide(
             Layer.mergeAll(
               FetchHttpClient.layer,
@@ -182,7 +182,9 @@ it.live(
 
       for (const value of socketURLs) {
         const url = new URL(value)
-        const live = JSON.parse([...url.searchParams.values()][0])
+        const [encoded] = url.searchParams.values()
+        assert.isDefined(encoded)
+        const live = JSON.parse(encoded)
         assert.notProperty(live, "headers")
         assert.notProperty(live.payload, "actor")
         assert.isNull(url.searchParams.get("as"))

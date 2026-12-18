@@ -3,7 +3,7 @@ import { NewCommandId } from "@alchemy.run/domain/EffectUI"
 import { CommandIdReused } from "@alchemy.run/domain/Command"
 import { assert, it } from "@effect/vitest"
 import { OpenTuiPlay } from "@effect/ui-opentui/testing"
-import { Deferred, Effect, Layer } from "effect"
+import { Console, Deferred, Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -143,6 +143,7 @@ for (const renderer of ["web", "terminal"] as const) {
 
           yield* until(() => calls.length === 2 && receipts.length === 2)
           const first = calls[0]
+          assert.isDefined(first)
           play.root.send(TodoMessage.RequestedRetryAdd({ id: first.input.id }))
           yield* play.expect(Locator.text("buy milk: retrying add…")).toExist()
           assert.strictEqual(calls.length, 2)
@@ -211,14 +212,15 @@ for (const renderer of ["web", "terminal"] as const) {
           }
 
           assert.strictEqual(calls.length, 3)
-          assert.notStrictEqual(calls[2]?.input.id, first.input.id)
+          assert.isDefined(calls[2])
+          assert.notStrictEqual(calls[2].input.id, first.input.id)
           assert.strictEqual(calls[2]?.options?.commandId, "add-command:1")
           assert.deepStrictEqual(
             (yield* client.TodoList.get(allTodos))?.todos.map((t) => t.title),
             ["buy milk", "edited draft"]
           )
           assert.strictEqual((yield* client.RecentHistory({})).entries.length, 2)
-          console.log(
+          yield* Console.log(
             renderer,
             JSON.stringify(flush),
             "one added event, one todo, receipt version 1; replay matched"

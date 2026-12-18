@@ -16,7 +16,9 @@ import {
   ReplicaLabLive,
   ReplicaState
 } from "./eventlog-lab.ts"
-import { conflictTitles, describeExchange, sameTask } from "./eventlog-outcome.ts"
+import { seededTask, conflictTitles, describeExchange, sameTask } from "./eventlog-outcome.ts"
+
+const act = (action: typeof Action.Type) => Message.Act({ action })
 
 const Action = Schema.TaggedUnion({
   Read: {},
@@ -245,7 +247,6 @@ const Panel = Html.component({
 
       const dirty = model.draftA !== null || model.draftB !== null
       const full = state.edits >= 32
-      const act = (action: typeof Action.Type) => Message.Act({ action })
 
       const task = (row: typeof Draft.Type, label: string) =>
         h.div
@@ -263,7 +264,7 @@ const Panel = Html.component({
       const result = comparison && describeExchange(comparison.exchange, comparison.base)
 
       const changes = Device.literals.flatMap((device) => {
-        const row = state[device].fields!
+        const row = seededTask(state[device].fields)
 
         return [
           row.title !== shared.title
@@ -290,23 +291,23 @@ const Panel = Html.component({
                   .class("ev-result")
                   .children(
                     h.h3("Replace the whole task"),
-                    task(comparison.exchange.after.A.whole!, "Whole task result"),
+                    task(seededTask(comparison.exchange.after.A.whole), "Whole task result"),
                     h.p(result.whole)
                   ),
                 h.div
                   .class("ev-result ev-result-fields")
                   .children(
                     h.h3("Merge each field"),
-                    task(comparison.exchange.after.A.fields!, "Field merge result"),
+                    task(seededTask(comparison.exchange.after.A.fields), "Field merge result"),
                     h.p(result.fields)
                   )
               ),
             h.details(
               h.summary("What was on each device before Sync?"),
               h.p("Laptop"),
-              task(comparison.exchange.before.A.fields!, "Laptop before Sync"),
+              task(seededTask(comparison.exchange.before.A.fields), "Laptop before Sync"),
               h.p("Phone"),
-              task(comparison.exchange.before.B.fields!, "Phone before Sync")
+              task(seededTask(comparison.exchange.before.B.fields), "Phone before Sync")
             )
           )
 
@@ -379,7 +380,7 @@ const Panel = Html.component({
         comparisonView,
         h.div.class("ev-devices").children(
           Device.literals.map((device) => {
-            const row = state[device].fields!,
+            const row = seededTask(state[device].fields),
               text = model[draftKey(device)] ?? row.title
 
             const invalid = Schema.decodeOption(TitleFromInput)(text)._tag === "None"

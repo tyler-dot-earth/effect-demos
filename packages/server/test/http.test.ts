@@ -59,17 +59,24 @@ it.effect("serves the domain as JSON, with an OpenAPI document", () =>
     })
 
     const spec = yield* call("/openapi.json")
-    assert.deepStrictEqual(Object.keys((spec.body as { paths: object }).paths).sort(), [
-      "/AddTodo",
-      "/AnswerOffer",
-      "/MarkTodo",
-      "/MoveTodo",
-      "/OfferTodo",
-      "/RecentHistory",
-      "/RemoveTodo",
-      "/TodoList/{key}",
-      "/TodoList/{key}/watch"
-    ])
+    assert.deepStrictEqual(
+      Object.keys(
+        Schema.decodeUnknownSync(
+          Schema.Struct({ paths: Schema.Record(Schema.String, Schema.Unknown) })
+        )(spec.body).paths
+      ).sort(),
+      [
+        "/AddTodo",
+        "/AnswerOffer",
+        "/MarkTodo",
+        "/MoveTodo",
+        "/OfferTodo",
+        "/RecentHistory",
+        "/RemoveTodo",
+        "/TodoList/{key}",
+        "/TodoList/{key}/watch"
+      ]
+    )
   })
 )
 
@@ -80,18 +87,20 @@ it.effect(
       const { handler } = yield* server
 
       const request = (path: string, actor?: string, input?: unknown) =>
-        Effect.promise(() =>
-          handler(
-            new Request("http://test" + path, {
-              ...(actor === undefined
-                ? {}
-                : { headers: { [actorHeader]: actor, "content-type": "application/json" } }),
-              ...(input === undefined
-                ? {}
-                : { method: "POST", body: JSON.stringify({ input, consistency: "strong" }) })
-            })
-          )
-        )
+        Effect.promise(() => {
+          const init: RequestInit = {}
+
+          if (actor !== undefined) {
+            init.headers = { [actorHeader]: actor, "content-type": "application/json" }
+          }
+
+          if (input !== undefined) {
+            init.method = "POST"
+            init.body = JSON.stringify({ input, consistency: "strong" })
+          }
+
+          return handler(new Request("http://test" + path, init))
+        })
 
       const added = yield* request("/AddTodo", "sam", {
         id: "http-work",

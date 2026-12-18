@@ -9,7 +9,7 @@ import { Plan } from "./chaos-plan.ts"
 
 const source = Atom.make<Atom.Atom<Status> | null>(null).pipe(Atom.keepAlive)
 
-const select = <A>(schema: Schema.Codec<A, any>, f: (state: Status) => A) =>
+const select = <A, I>(schema: Schema.Codec<A, I>, f: (state: Status) => A) =>
   Atom.make((get) => {
     const bridge = get(source)
 

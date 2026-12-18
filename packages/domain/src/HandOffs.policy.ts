@@ -6,7 +6,7 @@
 //
 // The deadline is a scheduled ExpireOffer on the todo, so it survives
 // restarts the same way AutoClear's timer does.
-import * as Domain from "@alchemy.run/domain"
+import { Policy } from "@alchemy.run/domain"
 import { Effect } from "effect"
 import { OfferAnswered } from "./AnswerOffer.command.ts"
 import { ExpireOffer, OfferLapsed } from "./ExpireOffer.command.ts"
@@ -19,7 +19,7 @@ export const offerLasts = "1 day"
 // One deadline per todo: a todo is only ever on offer to one person.
 const deadline = "expire offer"
 
-export class HandOffs extends Domain.Policy(
+export class HandOffs extends Policy(
   "HandOffs",
   {
     from: Todo,

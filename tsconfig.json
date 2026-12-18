@@ -3,6 +3,7 @@
     "target": "esnext",
     "module": "nodenext",
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "plugins": [
       {
         "name": "@effect/language-service",

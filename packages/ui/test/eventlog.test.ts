@@ -67,7 +67,9 @@ it.effect(
       const two = yield* makeDraftDevice(identity)
       yield* one.seed
       const entries = yield* one.journal.entries
-      const collision = new EventJournal.Entry({ ...entries[0], event: "other event" })
+      assert.isDefined(entries[0])
+      const { id, primaryKey, payload } = entries[0]
+      const collision = new EventJournal.Entry({ id, primaryKey, payload, event: "other event" })
       const before = yield* one.inspect
       assert.instanceOf(yield* one.receive([collision]).pipe(Effect.flip), EntryCollision)
       assert.deepStrictEqual(yield* one.inspect, before)

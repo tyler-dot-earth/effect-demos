@@ -1,88 +1,90 @@
 import { home, work } from "@todos/domain/List.ts"
 // One set of expectations for history storage, run against both stores: the
-// memory one tests use, and the D1 one the Worker uses (over a local SQLite
+// memory one tests use, and the D1 one the Worker uses (over a local D1 binding
 // with the real migrations applied). If they ever disagree, this says so.
-import * as Cloudflare from "@alchemy.run/cloudflare"
+import { D1 } from "@alchemy.run/cloudflare"
 import { assert, describe, it } from "@effect/vitest"
 import { RuntimeContext } from "alchemy/RuntimeContext"
 import { DateTime, Effect, Layer } from "effect"
 import { readdirSync, readFileSync } from "node:fs"
 import { DatabaseSync } from "node:sqlite"
-import type { SQLInputValue } from "node:sqlite"
+import { Miniflare } from "miniflare"
 import { HistoryStore, HistoryStoreMemory } from "@todos/domain/HistoryStore.ts"
 import type { HistoryEntry } from "@todos/domain/HistoryStore.ts"
 import { TodoId } from "@todos/domain/Todo.id.ts"
 import { historyStoreOver } from "../src/history-d1.ts"
 import { sam } from "@todos/domain/testing.ts"
 
-type D1Database = Parameters<Cloudflare.D1.PreparedStatement["_build"]>[0]
-
 // The stack owns the database, so its migrations sit next to alchemy.run.ts.
 const migrations = new URL("../../../migrations/", import.meta.url)
 
-// Just enough of a D1 database for the store: prepared statements and batches,
-// answered by node's own SQLite.
-const sqliteD1 = () => {
-  const sqlite = new DatabaseSync(":memory:")
+// Let SQLite parse statement boundaries, including comments and multiline DDL.
+const migrationStatements = () => {
+  const parser = new DatabaseSync(":memory:")
+  const statements: Array<string> = []
 
-  for (const file of readdirSync(migrations)
-    .filter((name) => name.endsWith(".sql"))
-    .sort()) {
-    sqlite.exec(readFileSync(new URL(file, migrations), "utf8"))
-  }
+  try {
+    for (const file of readdirSync(migrations)
+      .filter((name) => name.endsWith(".sql"))
+      .sort()) {
+      let sql = readFileSync(new URL(file, migrations), "utf8").trim()
 
-  const statement = (sql: string, params: ReadonlyArray<unknown> = []) => ({
-    bind: (...values: Array<unknown>) => statement(sql, values),
-    all: async () => ({
-      results: sqlite.prepare(sql).all(...(params as Array<SQLInputValue>)),
-      success: true,
-      meta: {}
-    }),
-    run: async () => {
-      sqlite.prepare(sql).run(...(params as Array<SQLInputValue>))
-
-      return { results: [], success: true, meta: {} }
-    }
-  })
-
-  const database = {
-    prepare: (sql: string) => statement(sql),
-    batch: async (statements: Array<ReturnType<typeof statement>>) => {
-      sqlite.exec("BEGIN")
-
-      try {
-        const results = []
-
-        for (const each of statements) {
-          results.push(await each.run())
-        }
-
-        sqlite.exec("COMMIT")
-
-        return results
-      } catch (error) {
-        sqlite.exec("ROLLBACK")
-        throw error
+      while (sql) {
+        const statement = parser.prepare(sql)
+        statement.run()
+        statements.push(statement.sourceSQL)
+        sql = sql.slice(statement.sourceSQL.length).trim()
       }
     }
+
+    return statements
+  } finally {
+    parser.close()
   }
-
-  const raw = Effect.succeed(database as unknown as D1Database)
-
-  return {
-    raw,
-    prepare: (sql: string) => new Cloudflare.D1.PreparedStatement(sql, [], raw),
-    exec: () => Effect.die("not used"),
-    batch: (statements) =>
-      Effect.flatMap(raw, (db) =>
-        Effect.promise(() => db.batch(statements.map((each) => each._build(db))))
-      )
-  } satisfies Cloudflare.D1.QueryDatabaseClient
 }
+
+// Run the same prepared statements and batches against disposable local D1.
+const localHistory = Effect.gen(function* () {
+  const worker = yield* Effect.acquireRelease(
+    Effect.sync(
+      () =>
+        new Miniflare({
+          cf: false,
+          telemetry: { enabled: false },
+          workers: [
+            {
+              config: {
+                name: "history",
+                compatibilityDate: "2026-12-08",
+                manifest: {
+                  mainModule: "history.mjs",
+                  modules: { "history.mjs": { type: "esm", contents: "export default {}" } }
+                },
+                env: { HISTORY: { type: "d1", id: "history" } }
+              }
+            }
+          ]
+        })
+    ),
+    (worker) => Effect.promise(() => worker.dispose())
+  )
+
+  const db = yield* Effect.promise(() => worker.getD1Database("HISTORY"))
+  yield* Effect.promise(() => db.batch(migrationStatements().map((sql) => db.prepare(sql))))
+  const raw = Effect.succeed(db)
+
+  return historyStoreOver({
+    raw,
+    prepare: (sql) => new D1.PreparedStatement(sql, [], raw),
+    exec: (sql) => Effect.promise(() => db.exec(sql)),
+    batch: (statements) =>
+      Effect.promise(() => db.batch(statements.map((statement) => statement._build(db))))
+  })
+})
 
 const stores = {
   memory: HistoryStoreMemory,
-  d1: Layer.sync(HistoryStore, () => historyStoreOver(sqliteD1()))
+  d1: Layer.effect(HistoryStore, localHistory)
 }
 
 const entry = (id: string, change: HistoryEntry["change"], at: number): HistoryEntry => ({
@@ -99,14 +101,14 @@ const newest = (history: HistoryStore["Service"], take: number) =>
   Effect.map(history.page({ after: undefined, take }), (page) => page.entries)
 
 for (const [name, store] of Object.entries(stores)) {
-  describe(`history in ${name}`, () => {
-    const run = <A>(
-      body: (history: HistoryStore["Service"]) => Effect.Effect<A, never, RuntimeContext>
-    ) =>
-      Effect.gen(function* () {
-        return yield* body(yield* HistoryStore)
-      }).pipe(Effect.provide([store, RuntimeContext.phantom]))
+  const run = <A>(
+    body: (history: HistoryStore["Service"]) => Effect.Effect<A, never, RuntimeContext>
+  ) =>
+    Effect.gen(function* () {
+      return yield* body(yield* HistoryStore)
+    }).pipe(Effect.provide([store, RuntimeContext.phantom]))
 
+  describe(`history in ${name}`, () => {
     it.effect(
       "the same move event has one row per list and list cursors cannot cross partitions",
       () =>

@@ -1,6 +1,6 @@
 // The client side. The UIs only see `Presence`; whether the RPCs cross a
 // WebSocket or stay in memory (tests) is decided by which Layer they get.
-import * as RpcWebSocketClient from "@alchemy.run/cloudflare/Workers/RpcWebSocketClient"
+import { layer as rpcWebSocketLayer } from "@alchemy.run/cloudflare/Workers/RpcWebSocketClient"
 import { Context, Effect, Layer, Schedule, Stream } from "effect"
 import type { RpcClient, RpcClientError } from "effect/rpc"
 import { PresenceRpcs } from "./rpcs.ts"
@@ -13,7 +13,7 @@ export class PresenceClient extends Context.Service<
 >()("presence/PresenceClient") {}
 
 export const PresenceClientWebSocket = (url: string) =>
-  RpcWebSocketClient.layer(PresenceClient, PresenceRpcs, `${url.replace(/^http/, "ws")}/presence`)
+  rpcWebSocketLayer(PresenceClient, PresenceRpcs, `${url.replace(/^http/, "ws")}/presence`)
 
 export class Presence extends Context.Service<
   Presence,

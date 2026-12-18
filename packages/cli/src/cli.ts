@@ -1,7 +1,7 @@
 import { home, work } from "@todos/domain/List.ts"
 // A command line for the running server:  pnpm todo --help
 // Parsing, validation, and help text come from these declarations.
-import * as Domain from "@alchemy.run/domain"
+import { protocolHttp } from "@alchemy.run/domain"
 import { generatedApi as api } from "./api.ts"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Console, Effect, Layer, Schema, Stream } from "effect"
@@ -29,7 +29,7 @@ const messageFor = (error: unknown) =>
   // The domain's refusals, in the same words the UIs use.
   isProblem(error)
     ? explainProblem(error)
-    : error instanceof RpcClientError.RpcClientError
+    : Schema.is(RpcClientError.RpcClientError)(error)
       ? "can't reach the server. is `pnpm dev` running?"
       : String(error)
 
@@ -168,10 +168,7 @@ const watch = Command.make(
 // The raw calls go over plain HTTP, as you.
 const overHttp = Layer.unwrap(
   Effect.zipWith(apiUrl, actorFromEnv, (url, me) =>
-    Layer.merge(
-      Domain.protocolHttp(`${url}/api`).pipe(Layer.provide(FetchHttpClient.layer)),
-      sendAs(me)
-    )
+    Layer.merge(protocolHttp(`${url}/api`).pipe(Layer.provide(FetchHttpClient.layer)), sendAs(me))
   )
 )
 

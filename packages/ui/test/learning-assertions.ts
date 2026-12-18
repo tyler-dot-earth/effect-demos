@@ -3,10 +3,10 @@ import type { Lesson } from "../src/learning/view.ts"
 
 // Check the real mounted disclosure, including links that must not discard work.
 export const expectLesson = (root: ParentNode, lesson: Lesson) => {
-  const details = root.querySelector<HTMLDetailsElement>('[data-lesson="' + lesson.id + '"]')!
+  const details = root.querySelector<HTMLDetailsElement>('[data-lesson="' + lesson.id + '"]')
   assert.exists(details)
   assert.isFalse(details.open)
-  assert.strictEqual(details.querySelector("summary")!.textContent, "How it works")
+  assert.strictEqual(details.querySelector("summary")?.textContent, "How it works")
   details.open = true
   assert.include(details.textContent, lesson.lead)
   assert.strictEqual(details.querySelectorAll(".learning-steps > li").length, lesson.steps.length)

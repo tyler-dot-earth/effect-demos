@@ -28,6 +28,7 @@ it.live(
       yield* lab.start(Title.make("buy milk"))
       assert.strictEqual((yield* settled(lab))._tag, "Suspended")
       let s = yield* SubscriptionRef.get(lab.state)
+      assert.isDefined(s.offers[0])
       assert.strictEqual(s.naive.length, 1)
       assert.strictEqual(s.keyed.length, 1)
       assert.strictEqual(s.offers[0].phase, "ack lost")
@@ -35,6 +36,7 @@ it.live(
       yield* lab.resume(HandOffId.make("offer-1"))
       yield* settled(lab)
       s = yield* SubscriptionRef.get(lab.state)
+      assert.isDefined(s.offers[0])
       assert.strictEqual(s.offers[0].passes, 2)
       assert.strictEqual(s.offers[0].deliveries, 2)
       assert.strictEqual(s.naive.length, 2)
@@ -44,11 +46,12 @@ it.live(
       yield* lab.resume(HandOffId.make("offer-1"))
       yield* settled(lab)
       s = yield* SubscriptionRef.get(lab.state)
+      assert.isDefined(s.offers[0])
       assert.strictEqual(s.offers[0].passes, 3)
       assert.strictEqual(s.offers[0].deliveries, 2)
       yield* lab.accept(HandOffId.make("offer-1"))
       assert.strictEqual((yield* settled(lab))._tag, "Complete")
-      assert.strictEqual(SubscriptionRef.getUnsafe(lab.state).offers[0].phase, "accepted")
+      assert.strictEqual(SubscriptionRef.getUnsafe(lab.state).offers[0]?.phase, "accepted")
     }).pipe(Effect.scoped, Effect.provide(NotificationLabLive))
 )
 
@@ -69,6 +72,8 @@ it.live(
       const state = yield* SubscriptionRef.get(a.state)
       assert.strictEqual(state.naive.length, 4)
       assert.strictEqual(state.keyed.length, 2)
+      assert.isDefined(state.keyed[0])
+      assert.isDefined(state.keyed[1])
       assert.notStrictEqual(state.keyed[0].key, state.keyed[1].key)
       assert.deepStrictEqual(SubscriptionRef.getUnsafe(b.state), {
         offers: [],

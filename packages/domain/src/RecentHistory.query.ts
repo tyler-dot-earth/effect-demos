@@ -4,12 +4,12 @@ import { CurrentActor } from "./CurrentActor.context.ts"
 import { ReadSession } from "./Session.middleware.ts"
 // A query asks the store a question. Views are pushed to you; queries you ask.
 // This one is paged: each answer is a page and the cursor of the next.
-import * as Domain from "@alchemy.run/domain"
+import { Query as DomainQuery } from "@alchemy.run/domain"
 import { Effect } from "effect"
 import { History } from "./History.projection.ts"
 import { HistoryEntry, HistoryStore } from "./HistoryStore.ts"
 
-export class RecentHistory extends Domain.Query(
+export class RecentHistory extends DomainQuery(
   "RecentHistory",
   {
     input: { list: Schema.optionalKey(ListId) },

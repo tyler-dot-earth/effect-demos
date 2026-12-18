@@ -42,17 +42,14 @@ import {
 export const WebHistory = Html.component(HistoryLogic).make({
   view: (h) => {
     const status = historyStatusIn(h.queries.history)
+    const problem = listReadProblem(h.queries.history)
     const failed = status === "failed" || status === "stale"
 
     return h.section(
       status !== "ready" &&
         h.p
           .attr("role", failed || status === "denied" ? "alert" : "status")
-          .children(
-            status === "denied"
-              ? explainProblem(listReadProblem(h.queries.history)!)
-              : historyStatusText[status]
-          ),
+          .children(problem !== null ? explainProblem(problem) : historyStatusText[status]),
       failed && h.button.on("click", HistoryMessage.RequestedRetry()).children("try history again"),
       h.ol(
         historyIn(h.queries.history).map((entry) =>
@@ -77,8 +74,10 @@ export const WebHistory = Html.component(HistoryLogic).make({
 
 // The screen, with nothing plugged in. Scenes and cases use this one.
 const WebTodosViewLive = Html.component(TodoLogic).make({
-  view: (h, model) =>
-    h.div
+  view: (h, model) => {
+    const problem = listReadProblem(h.queries.todos)
+
+    return h.div
       .class("todos-view multi-list-todos")
       .onMount(
         ObserveAutoClear({
@@ -257,9 +256,9 @@ const WebTodosViewLive = Html.component(TodoLogic).make({
                     AsyncResult.isInitial(h.queries.todos) ? h.p("loading todos…") : null,
                     AsyncResult.isFailure(h.queries.todos)
                       ? h.p(
-                          listReadProblem(h.queries.todos) === null
+                          problem === null
                             ? "can't reach the server. retrying…"
-                            : explainProblem(listReadProblem(h.queries.todos)!)
+                            : explainProblem(problem)
                         )
                       : null
                   ),
@@ -384,6 +383,7 @@ const WebTodosViewLive = Html.component(TodoLogic).make({
             )
         })
       )
+  }
 })
 
 // Standalone scenes have no local journal. The live shell supplies its own services.

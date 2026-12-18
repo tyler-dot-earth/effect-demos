@@ -158,12 +158,11 @@ const trace = Html.component({
 })
   .make({
     init: () => ({ filter: "all" }),
-    update: ($, msg) =>
-      msg._tag === "Filter"
-        ? $.evolve({ filter: msg.value })
-        : msg._tag === "Log"
-          ? $.run(DemoControl.make({ action: { _tag: "TraceOnly" } }))
-          : $.model,
+    update: {
+      Filter: ($, { value }) => $.evolve({ filter: value }),
+      Log: ($) => $.run(DemoControl.make({ action: { _tag: "TraceOnly" } })),
+      Changed: ($) => $.model
+    },
     view: (h, model) =>
       h.div.class("atom-trace-reader").children(
         h.p("Filter the trace below. This does not change the sandbox."),

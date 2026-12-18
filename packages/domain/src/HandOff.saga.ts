@@ -8,7 +8,7 @@
 // (a deploy, a crash) picks up where it was. Waiting a day costs nothing:
 // the run sleeps until the answer arrives. An external delivery before its
 // step result is recorded can repeat.
-import * as Domain from "@alchemy.run/domain"
+import { Saga } from "@alchemy.run/domain"
 import { Cause, Effect, Option, Schema } from "effect"
 import { Activity, DurableDeferred } from "effect/workflow"
 import { Actor } from "./Actor.ts"
@@ -31,7 +31,7 @@ export class TurnedDown extends Schema.TaggedError<TurnedDown>()("TurnedDown", {
   reason: Schema.Literals(["declined", "lapsed"])
 }) {}
 
-export class HandOff extends Domain.Saga(
+export class HandOff extends Saga(
   "HandOff",
   {
     key: HandOffId,
@@ -54,7 +54,19 @@ export const HandOffLive = HandOff.toLayer(
     const todos = yield* Todo
     const notifier = yield* Notifier
 
-    return Effect.fn(function* ({ key, todo, from, to, title }) {
+    return Effect.fn(function* ({
+      key,
+      todo,
+      from,
+      to,
+      title
+    }: {
+      key: HandOffId
+      todo: TodoId
+      from: Actor
+      to: Actor
+      title: typeof Title.Type
+    }) {
       // SettleOffer never refuses, so there's nothing to handle but a crash.
       const settle = (outcome: Outcome) =>
         Activity.make({

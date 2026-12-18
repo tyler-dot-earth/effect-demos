@@ -25,18 +25,25 @@ export const ReturnContext = Schema.Struct({
 
 export const noReturn = { actor: null, history: false }
 
-export const returnContext = (search: URLSearchParams): typeof ReturnContext.Type => ({
-  actor: Option.getOrNull(Schema.decodeUnknownOption(ActorFromInput)(search.get("as"))),
-  history: search.get("tab") === "history",
-  ...(search.get("list") === "work" ? { list: work } : {})
-})
+export const returnContext = (search: URLSearchParams): typeof ReturnContext.Type => {
+  const context = {
+    actor: Option.getOrNull(Schema.decodeUnknownOption(ActorFromInput)(search.get("as"))),
+    history: search.get("tab") === "history"
+  }
+
+  return search.get("list") === "work" ? { ...context, list: work } : context
+}
 
 export const caseMode = (search: URLSearchParams): Exclude<Destination, "todos" | "docs"> =>
   (["handoff", "eventlog", "atoms", "chaos"] as const).find((name) => search.get(name) === "1") ??
   "gallery"
 
 export const destinationHref = (destination: Destination, context: typeof ReturnContext.Type) => {
-  const entry = destinations.find((entry) => entry.id === destination)!
+  const entry = destinations.find((entry) => entry.id === destination)
+
+  if (entry === undefined) {
+    throw new Error("Unknown destination: " + destination)
+  }
 
   if (destination === "docs") {
     return entry.path

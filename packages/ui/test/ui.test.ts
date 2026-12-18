@@ -134,6 +134,7 @@ it.effect(
       assert.instanceOf(story.model.error, NotListMember)
       assert.strictEqual(story.model.adds.length, 1)
       story.send(TodoMessage.RequestedRetryAdd({ id })).expectExact(TodosUi.AddTodo)
+      assert.isDefined(story.pending[0])
       assert.deepStrictEqual(story.pending[0].command.args, {
         input: { id, title: "Home intent" },
         commandId: "home-command"

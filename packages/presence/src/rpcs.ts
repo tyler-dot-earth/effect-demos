@@ -9,7 +9,7 @@ export type Surface = typeof Surface.Type
 
 export const Watching = Schema.Struct({ web: Schema.Int, terminal: Schema.Int })
 
-export interface Watching extends Schema.Schema.Type<typeof Watching> {}
+export type Watching = typeof Watching.Type
 
 export class PresenceRpcs extends RpcGroup.make(
   // `stream: true`: one request, many answers.

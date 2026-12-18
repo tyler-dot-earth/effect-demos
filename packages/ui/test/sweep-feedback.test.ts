@@ -1,4 +1,4 @@
-import * as InMemory from "@alchemy.run/domain/InMemory"
+import { make as makeInMemory } from "@alchemy.run/domain/InMemory"
 import { HistoryStore, HistoryStoreMemory } from "@todos/domain/HistoryStore.ts"
 import { Todos } from "@todos/domain/Todos.model.ts"
 import { TodosHandlers } from "@todos/domain/Todos.handlers.ts"
@@ -9,7 +9,7 @@ import { Presence } from "@todos/presence/client.ts"
 import { assert, it } from "@effect/vitest"
 import { Clock, DateTime, Deferred, Effect, Layer, Queue, Stream, SubscriptionRef } from "effect"
 import { TestClock } from "effect/testing"
-import type { MessageLog } from "effect/ui"
+import { Schema } from "effect"
 import { Component, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -45,7 +45,10 @@ const setup = (
     Effect.map(TodosApi.Client, (client) => ({
       ...client,
       RecentHistory: Object.assign(
-        (_input: {}, options?: Parameters<Client["RecentHistory"]>[1]) => {
+        (
+          _input: Parameters<Client["RecentHistory"]>[0],
+          options?: Parameters<Client["RecentHistory"]>[1]
+        ) => {
           calls++
           assert.strictEqual(options?.take, 100)
 
@@ -188,7 +191,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const clock = yield* Clock.Clock
-      const memory = InMemory.make({ now: () => clock.currentTimeMillisUnsafe() })
+      const memory = makeInMemory({ now: () => clock.currentTimeMillisUnsafe() })
       const blocked = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
 
@@ -284,6 +287,7 @@ it.effect(
       yield* Deferred.await(blocked)
       yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(0)
       assert.isAbove(reads.length, 0)
+      assert.isDefined(reads[0])
       assert.isFalse(reads[0].some((entry) => entry.change === "cleared"))
       yield* play.expect(toast(milk.title)).toHaveCount(0)
       yield* Deferred.succeed(release, undefined)
@@ -324,19 +328,17 @@ it.effect("bounds historical deduplication and pending IDs in inspector snapshot
     yield* SubscriptionRef.set(rows, [])
     yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(0)
 
+    const decodeFeedback = Schema.decodeUnknownSync(
+      Schema.Struct({ seen: Schema.Array(TodoId), pending: Schema.Array(TodoId) })
+    )
+
     const models = play.root
       .log()
-      .filter(
-        (entry) =>
-          (entry._tag === "Mounted" || entry._tag === "Update") &&
-          entry.path.endsWith("/WebFeedback[]")
-      )
-      .map(
-        (entry) =>
-          (entry as MessageLog.Mounted | MessageLog.Update).model as {
-            seen: Array<string>
-            pending: Array<string>
-          }
+      .flatMap((entry) =>
+        (entry._tag === "Mounted" || entry._tag === "Update") &&
+        entry.path.endsWith("/WebFeedback[]")
+          ? [decodeFeedback(entry.model)]
+          : []
       )
 
     assert.isAbove(models.length, 0)

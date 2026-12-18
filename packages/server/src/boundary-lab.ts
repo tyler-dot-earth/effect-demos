@@ -1,6 +1,6 @@
 // Runnable examples over disposable memory. Request objects never open a socket.
-import * as InMemory from "@alchemy.run/domain/InMemory"
-import { Deferred, Effect, Fiber, Layer, References, Stream, SubscriptionRef } from "effect"
+import { make as makeInMemory } from "@alchemy.run/domain/InMemory"
+import { Deferred, Effect, Fiber, Layer, Option, References, Stream, SubscriptionRef } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { pathToFileURL } from "node:url"
 import { resolve } from "node:path"
@@ -34,7 +34,7 @@ const outcome = (call: ReturnType<Client["AddTodo"]>): Effect.Effect<Outcome> =>
   )
 
 const makeWorld = Effect.gen(function* () {
-  const memory = InMemory.make()
+  const memory = makeInMemory()
 
   const domain = Todos.layer(TodosHandlers.pipe(Layer.provide(HistoryStoreMemory))).pipe(
     Layer.provide(Layer.merge(memory.layer, NotifierNowhere)),
@@ -86,10 +86,9 @@ export const httpBoundaryExamples = Effect.scoped(
         const response = await handler(
           new Request("http://in-memory.invalid/AddTodo", {
             method: "POST",
-            headers: {
-              "content-type": "application/json",
-              ...(actor ? { [actorHeader]: sam } : {})
-            },
+            headers: actor
+              ? { "content-type": "application/json", [actorHeader]: sam }
+              : { "content-type": "application/json" },
             body: JSON.stringify({ input, commandId, consistency: "strong" })
           })
         )
@@ -196,9 +195,12 @@ const watch = (client: Client) =>
       see: (count: number) =>
         SubscriptionRef.changes(latest).pipe(
           Stream.filter((ids) => ids.length === count),
-          Stream.take(1),
-          Stream.runCollect,
-          Effect.map((rows) => rows[0]),
+          Stream.runHead,
+          Effect.map(
+            Option.getOrThrowWith(
+              () => new Error("Observer stopped before seeing " + count + " todos")
+            )
+          ),
           Effect.timeout("2 seconds")
         )
     }
@@ -331,7 +333,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   const args = process.argv.slice(2)
 
   if (args.length > 1 || (args.length === 1 && args[0] !== "--json")) {
-    console.error("Usage: pnpm lab:boundaries [--json]")
+    process.stderr.write("Usage: pnpm lab:boundaries [--json]\n")
     process.exitCode = 2
   } else {
     // This command alone keeps startup diagnostics off its report/stdout.
@@ -339,8 +341,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       runBoundaryExamples.pipe(Effect.provideService(References.MinimumLogLevel, "None"))
     )
 
-    console.log(
-      args[0] === "--json" ? JSON.stringify(report, null, 2) : formatBoundaryExamples(report)
+    process.stdout.write(
+      (args[0] === "--json" ? JSON.stringify(report, null, 2) : formatBoundaryExamples(report)) +
+        "\n"
     )
   }
 }

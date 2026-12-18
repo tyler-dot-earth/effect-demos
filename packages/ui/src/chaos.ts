@@ -3,7 +3,7 @@ import { chaosLesson } from "./learning/labs.ts"
 import { destinationTitle } from "./navigation.ts"
 import { AppNavigation } from "./app-navigation.ts"
 // Directly composed children stay reconstructible without rebuilding a live world.
-import { Effect, Schema, Stream, SubscriptionRef } from "effect"
+import { Effect, Record, Schema, Stream, SubscriptionRef } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Field, Input, Switch } from "effect/ui/kit"
@@ -11,8 +11,21 @@ import { sam } from "@todos/domain/people.ts"
 import { AppRoute } from "./logic.ts"
 import { Chaos, ChaosWorldLayer } from "./chaos-world.ts"
 import type { Rule } from "./chaos-plan.ts"
-import { Fault, Millis, Plan, Recording, parseRecording, scenarios } from "./chaos-plan.ts"
+import {
+  Fault,
+  MarkFault,
+  Millis,
+  Plan,
+  Recording,
+  parseRecording,
+  scenarios
+} from "./chaos-plan.ts"
 import { WebTodos } from "./web.ts"
+
+const faultChoices: { [T in Rule["target"]]: ReadonlyArray<Extract<Rule, { target: T }>> } = {
+  AddTodo: Fault.literals.map((fault) => ({ target: "AddTodo", fault })),
+  MarkTodo: MarkFault.literals.map((fault) => ({ target: "MarkTodo", fault }))
+}
 
 const Trace = Schema.Struct({
   id: Schema.Int,
@@ -20,7 +33,7 @@ const Trace = Schema.Struct({
   text: Schema.String
 })
 
-const State = Schema.Struct({
+export const State = Schema.Struct({
   plan: Plan,
   offline: Schema.Boolean,
   paused: Schema.Boolean,
@@ -283,7 +296,8 @@ const ChaosPanel = Html.component({
                       .class("lab-muted")
                       .attr("role", "status")
                       .children(
-                        state.observedCommit > state.inspectedAtCommit!
+                        state.inspectedAtCommit !== null &&
+                          state.observedCommit > state.inspectedAtCommit
                           ? "Newer commits observed. Inspect again for current evidence."
                           : "No newer commits observed since inspection began."
                       ),
@@ -371,14 +385,12 @@ const ChaosPanel = Html.component({
           h.ul
             .class("chaos-scenarios")
             .children(
-              Object.entries(scenarios).map(([name, scenario]) =>
+              Record.keys(scenarios).map((name) =>
                 h.li
                   .key(name)
                   .children(
-                    h.button
-                      .on("click", PanelMessage.Scenario({ name: name as keyof typeof scenarios }))
-                      .children(name),
-                    h.p(scenario.help)
+                    h.button.on("click", PanelMessage.Scenario({ name })).children(name),
+                    h.p(scenarios[name].help)
                   )
               )
             )
@@ -431,25 +443,19 @@ const ChaosPanel = Html.component({
                     : "Arm a fault for the next check or uncheck"
                 ),
                 h.div.class("chaos-fault-list").children(
-                  [...Fault.literals, ...(target === "MarkTodo" ? ["refuse" as const] : [])].map(
-                    (fault) =>
-                      h.button
-                        .attr(
-                          "aria-label",
-                          target + " " + (fault === "refuse" ? "simulated refusal" : fault)
-                        )
-                        .on(
-                          "click",
-                          control({
-                            _tag: "Arm",
-                            plan: {
-                              latency: state.plan.latency,
-                              rules: [...state.plan.rules, { target, fault } as Rule].slice(-16)
-                            }
-                          })
-                        )
-                        .children(fault === "refuse" ? "simulated refusal" : fault)
-                  )
+                  faultChoices[target].map((rule) => {
+                    const label = rule.fault === "refuse" ? "simulated refusal" : rule.fault
+
+                    const plan = {
+                      latency: state.plan.latency,
+                      rules: [...state.plan.rules, rule].slice(-16)
+                    }
+
+                    return h.button
+                      .attr("aria-label", target + " " + label)
+                      .on("click", control({ _tag: "Arm", plan }))
+                      .children(label)
+                  })
                 )
               )
             ),

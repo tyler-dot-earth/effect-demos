@@ -96,8 +96,22 @@ when it teaches a useful boundary. Explain its cost instead of hiding it.
 
 ## Before committing
 
-Use `pnpm lint` and `pnpm typecheck` for fast feedback. Fix Effect warnings
-at the source. Experimental and unstable API suggestions are expected here.
+Run `pnpm format`, then `pnpm lint` and `pnpm typecheck` for fast feedback.
+Keep each view easy to scan. Name the rows, inputs, and actions before composing
+the screen. Check the return value of any DOM method before applying a lint fix.
+Check the reason behind each finding. For example, when an array might be
+empty, handle that case or assert the required item exists in the test.
+Keep the full preset, indexed access checks and test assertions in place.
+Flag false positives for review before adding any suppressions or exclusions.
+Keep the vendored [anti-slop rules](tools/oxlint/anti-slop/README.md) intact.
+
+Alchemy checks the tokens of each rule against `Todos.lock.json`.
+Three properties in `Todo.aggregate.ts` and `Todos.model.ts` use `oxfmt-ignore`
+because adding parentheses changes those tokens. Keep the lock intact when
+formatting code.
+
+Fix Effect warnings at the source.
+Experimental and unstable API suggestions are expected here.
 If the [compiler test](test/effect-compiler.test.ts) reports missing diagnostics,
 run `pnpm run prepare` and restart the workspace TypeScript server.
 

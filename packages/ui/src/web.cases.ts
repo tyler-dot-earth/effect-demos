@@ -79,7 +79,7 @@ const refusals = {
   refusedAlreadyYours: refused(new AlreadyYours()),
   refusedAlreadyDone: refused(new AlreadyDone()),
   refusedNoOfferForYou: refused(new NoOfferForYou())
-} satisfies { readonly [R in Rejection as `refused${R["_tag"]}`]: unknown }
+} satisfies { readonly [R in Rejection as `refused${R["_tag"]}`]: ReturnType<typeof refused> }
 
 // What the real model ends up showing after a little shopping.
 export const shopping = afterwards(({ sam: todos }) =>

@@ -1,7 +1,8 @@
-import { expectLesson } from "./learning-assertions.ts"
-import { casesLesson, handoffsLesson, eventlogLesson } from "../src/learning/labs.ts"
 // @vitest-environment happy-dom
 // @vitest-environment-options {"settings":{"disableCSSFileLoading":true,"disableJavaScriptFileLoading":true,"disableJavaScriptEvaluation":true,"handleDisabledFileLoadingAsSuccess":true}}
+import { expectLesson } from "./learning-assertions.ts"
+import { casesLesson, handoffsLesson, eventlogLesson } from "../src/learning/labs.ts"
+import { elementOf } from "./dom.ts"
 import { assert, it } from "@effect/vitest"
 import { afterEach, beforeEach, vi } from "vitest"
 import { mkdtemp, rm } from "node:fs/promises"
@@ -20,10 +21,12 @@ beforeEach(() => {
   document.body.innerHTML = '<div id="cases"></div>'
 
   for (const name of ["fetch", "WebSocket", "XMLHttpRequest"]) {
-    vi.stubGlobal(name, function () {
+    function rejectNetwork() {
       requests++
       throw new Error("offline lab attempted " + name)
-    })
+    }
+
+    vi.stubGlobal(name, rejectNetwork)
   }
 })
 
@@ -31,8 +34,16 @@ afterEach(() => vi.unstubAllGlobals())
 
 const wait = (check: () => void) => Effect.promise(() => vi.waitFor(check, { timeout: 2000 }))
 
-const mount = (entry: string) =>
+const pages = {
+  handoff: { title: "Handoffs", lesson: handoffsLesson },
+  gallery: { title: "Cases", lesson: casesLesson },
+  eventlog: { title: "Offline drafts", lesson: eventlogLesson }
+}
+
+const mount = (entry: keyof typeof pages) =>
   Effect.gen(function* () {
+    const { title, lesson } = pages[entry]
+
     window.history.replaceState(null, "", "/cases?" + entry + "=1")
     const directory = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "offline-lab-")))
     yield* Effect.addFinalizer(() =>
@@ -47,18 +58,11 @@ const mount = (entry: string) =>
         document
           .querySelector('nav[aria-label="App navigation"] a[aria-current="page"]')
           ?.textContent?.trim(),
-        entry === "handoff" ? "Handoffs" : entry === "gallery" ? "Cases" : "Offline drafts"
+        title
       )
     )
-    assert.strictEqual(
-      document.title,
-      (entry === "handoff" ? "Handoffs" : entry === "gallery" ? "Cases" : "Offline drafts") +
-        " · effect todos"
-    )
-    expectLesson(
-      document,
-      entry === "handoff" ? handoffsLesson : entry === "gallery" ? casesLesson : eventlogLesson
-    )
+    assert.strictEqual(document.title, title + " · effect todos")
+    expectLesson(document, lesson)
 
     return root
   })
@@ -112,7 +116,7 @@ it.live(
       yield* wait(() =>
         assert.include(root.querySelector(".handoff-result")!.textContent, "Alex accepted")
       )
-      ;(root.querySelector(".handoff-new") as HTMLDetailsElement).open = true
+      elementOf(root.querySelector(".handoff-new"), HTMLDetailsElement).open = true
       click(root, "Send offer and lose reply")
       yield* wait(() => {
         inboxCounts(root, 3, 2)
@@ -141,13 +145,16 @@ it.live(
 )
 
 const input = (root: HTMLElement, device: "laptop" | "phone") =>
-  HtmlLocator.getByRole(root, "textbox", { name: "Task title on " + device }) as HTMLInputElement
+  elementOf(
+    HtmlLocator.getByRole(root, "textbox", { name: "Task title on " + device }),
+    HTMLInputElement
+  )
 
 const checkbox = (root: HTMLElement, device: "laptop" | "phone") =>
   HtmlLocator.getByRole(root, "checkbox", { name: "Complete task on " + device })
 
 const openAdvanced = (root: HTMLElement) => {
-  ;(root.querySelector("details.ev-details") as HTMLDetailsElement).open = true
+  elementOf(root.querySelector("details.ev-details"), HTMLDetailsElement).open = true
 }
 
 const ready = (root: HTMLElement) =>
@@ -155,7 +162,9 @@ const ready = (root: HTMLElement) =>
 
 const enabled = (root: HTMLElement, name: string) =>
   wait(() =>
-    assert.isFalse((HtmlLocator.getByRole(root, "button", { name }) as HTMLButtonElement).disabled)
+    assert.isFalse(
+      elementOf(HtmlLocator.getByRole(root, "button", { name }), HTMLButtonElement).disabled
+    )
   )
 
 it.live(
@@ -221,10 +230,11 @@ it.live(
       yield* ready(root)
       HtmlLocator.type(input(root, "laptop"), "")
       assert.isTrue(
-        (
+        elementOf(
           HtmlLocator.getByRole(root, "button", {
             name: "Save title on laptop"
-          }) as HTMLButtonElement
+          }),
+          HTMLButtonElement
         ).disabled
       )
       yield* wait(() =>
@@ -233,10 +243,11 @@ it.live(
       HtmlLocator.type(input(root, "laptop"), "Unsaved milk")
       yield* wait(() =>
         assert.isTrue(
-          (
+          elementOf(
             HtmlLocator.getByRole(root, "button", {
               name: "Try example edits"
-            }) as HTMLButtonElement
+            }),
+            HTMLButtonElement
           ).disabled
         )
       )
@@ -246,8 +257,10 @@ it.live(
       )
       assert.strictEqual(input(root, "laptop").value, "Unsaved milk")
       assert.isTrue(
-        (HtmlLocator.getByRole(root, "button", { name: "Sync devices" }) as HTMLButtonElement)
-          .disabled
+        elementOf(
+          HtmlLocator.getByRole(root, "button", { name: "Sync devices" }),
+          HTMLButtonElement
+        ).disabled
       )
       click(root, "Discard edit on laptop")
       yield* wait(() => assert.strictEqual(input(root, "laptop").value, "Buy milk"))
@@ -276,7 +289,7 @@ it.live(
     Effect.gen(function* () {
       const root = yield* mount("eventlog")
       yield* ready(root)
-      assert.isFalse((root.querySelector("details.ev-details") as HTMLDetailsElement).open)
+      assert.isFalse(elementOf(root.querySelector("details.ev-details"), HTMLDetailsElement).open)
       openAdvanced(root)
       click(root, "Sync without example edits")
       yield* enabled(root, "Sync again")
@@ -302,7 +315,7 @@ it.live(
       assert.include(root.textContent, "The two titles can’t both fill one title field")
       assert.notInclude(root.querySelector(".ev-action")!.textContent, "Both edits survived")
       assert.strictEqual(input(root, "laptop").value, input(root, "phone").value)
-      ;(root.querySelector("details.ev-details") as HTMLDetailsElement).open = false
+      elementOf(root.querySelector("details.ev-details"), HTMLDetailsElement).open = false
       const sharedTitle = input(root, "laptop").value
       openAdvanced(root)
       click(root, "Try a title conflict")
@@ -331,16 +344,19 @@ it.live(
             n % 2 === 0 ? "true" : "false"
           )
         )
-        yield* wait(() => assert.isFalse((checkbox(root, "phone") as HTMLButtonElement).disabled))
+        yield* wait(() =>
+          assert.isFalse(elementOf(checkbox(root, "phone"), HTMLButtonElement).disabled)
+        )
       }
 
       openAdvanced(root)
       assert.include(root.textContent, "31 of 32 edits")
       assert.isTrue(
-        (
+        elementOf(
           HtmlLocator.getByRole(root, "button", {
             name: "Try a title conflict"
-          }) as HTMLButtonElement
+          }),
+          HTMLButtonElement
         ).disabled
       )
       assert.include(root.textContent, "A title conflict needs two edit slots")
@@ -351,10 +367,11 @@ it.live(
       assert.isTrue(input(root, "laptop").readOnly)
       assert.isTrue(input(root, "phone").readOnly)
       assert.isTrue(
-        (
+        elementOf(
           HtmlLocator.getByRole(root, "button", {
             name: "Save title on laptop"
-          }) as HTMLButtonElement
+          }),
+          HTMLButtonElement
         ).disabled
       )
       assert.strictEqual(requests, 0)
@@ -372,7 +389,7 @@ it.live("the built Cases page shares navigation and mounts its cases with networ
       assert.strictEqual(root.querySelectorAll(".case-group").length, 5)
       assert.strictEqual(root.querySelectorAll("details.case-card").length, 25)
     })
-    const older = root.querySelector('[data-case="moreHistory"]') as HTMLDetailsElement
+    const older = elementOf(root.querySelector('[data-case="moreHistory"]'), HTMLDetailsElement)
     older.open = true
     yield* wait(() => assert.exists(HtmlLocator.getByRole(older, "button", { name: "older" })))
     click(older, "older")

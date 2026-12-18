@@ -1,6 +1,6 @@
 // The whole backend in memory: the same model and Api the Worker runs, with no
 // Worker and no network. For the tests of every package.
-import * as Domain from "@alchemy.run/domain"
+import { InMemory } from "@alchemy.run/domain"
 import { Story } from "@alchemy.run/domain/Story"
 import { Layer } from "effect"
 import type { Actor } from "./Actor.ts"
@@ -19,7 +19,7 @@ const HandlersInMemory = TodosHandlers.pipe(Layer.provide(HistoryStoreMemory))
 
 // The model with the real session check in front of it, as the Worker has.
 export const TodosInMemory = Todos.layer(HandlersInMemory).pipe(
-  Layer.provide(Layer.merge(Domain.InMemory, NotifierNowhere)),
+  Layer.provide(Layer.merge(InMemory, NotifierNowhere)),
   Layer.provideMerge(SessionLive)
 )
 

@@ -1,5 +1,5 @@
 // Two fixed demo lists. Membership is a domain rule, not a UI filter.
-import * as Domain from "@alchemy.run/domain"
+import { Rejection } from "@alchemy.run/domain"
 import { Effect, Schema } from "effect"
 import type { Actor } from "./Actor.ts"
 
@@ -21,9 +21,9 @@ export const listOf = (value: { readonly list?: ListId }) => value.list ?? home
 export const isMember = (list: ListId, actor: Actor) =>
   list === home || actor === "sam" || actor === "alex"
 
-export class NotListMember extends Domain.Rejection("NotListMember", {}, { httpApiStatus: 403 }) {}
+export class NotListMember extends Rejection("NotListMember", {}, { httpApiStatus: 403 }) {}
 
-export class ListChanged extends Domain.Rejection("ListChanged", {}, { httpApiStatus: 409 }) {}
+export class ListChanged extends Rejection("ListChanged", {}, { httpApiStatus: 409 }) {}
 
 export const requireMember = (list: ListId, actor: Actor) =>
   isMember(list, actor) ? Effect.void : Effect.fail(new NotListMember())

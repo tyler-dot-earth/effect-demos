@@ -1,7 +1,7 @@
 import { ListId } from "./List.ts"
 // Not in the Api: the HandOff saga sends it, last. It never refuses. It's
 // about one offer, so a late settle for an old offer does nothing.
-import * as Domain from "@alchemy.run/domain"
+import { Event as DomainEvent, Command as DomainCommand } from "@alchemy.run/domain"
 import { Schema } from "effect"
 import { Actor } from "./Actor.ts"
 import { HandOffId } from "./HandOff.id.ts"
@@ -12,14 +12,14 @@ export const Outcome = Schema.Literals(["accepted", "declined", "lapsed"])
 
 export type Outcome = typeof Outcome.Type
 
-export class TodoHandedOver extends Domain.Event("TodoHandedOver", {
+export class TodoHandedOver extends DomainEvent("TodoHandedOver", {
   list: Schema.optionalKey(ListId),
   title: Title,
   from: Actor,
   to: Actor
 }) {}
 
-export class OfferWithdrawn extends Domain.Event("OfferWithdrawn", {
+export class OfferWithdrawn extends DomainEvent("OfferWithdrawn", {
   list: Schema.optionalKey(ListId),
   title: Title,
   owner: Actor,
@@ -27,7 +27,7 @@ export class OfferWithdrawn extends Domain.Event("OfferWithdrawn", {
   reason: Schema.Literals(["declined", "lapsed"])
 }) {}
 
-export class SettleOffer extends Domain.Command(
+export class SettleOffer extends DomainCommand(
   "SettleOffer",
   {
     input: { id: TodoId, handOff: HandOffId, outcome: Outcome },

@@ -1,4 +1,5 @@
-import * as Domain from "@alchemy.run/domain"
+import { TestConsole } from "effect/testing"
+import { protocolHttp } from "@alchemy.run/domain"
 import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { assert, it } from "@effect/vitest"
 import { Console, Effect, Layer } from "effect"
@@ -16,27 +17,21 @@ const Served = Layer.unwrap(Effect.map(TodosApi, (api) => HttpServer.serve()(api
   Layer.provideMerge(NodeHttpServer.layerTest)
 )
 
-const Transport = Domain.protocolHttp("").pipe(Layer.provideMerge(Served))
+const Transport = protocolHttp("").pipe(Layer.provideMerge(Served))
 
 it.live("the actual generated CLI adds, moves, reads Work and refuses a nonmember read", () =>
   Effect.gen(function* () {
-    const output: Array<string> = []
-    const baseConsole = yield* Console.Console
+    const output = yield* TestConsole.make
 
     const run = (args: Array<string>) =>
       Command.runWith(generatedApi, { version: "test", renderErrors: false })(args).pipe(
-        Effect.provideService(Console.Console, {
-          ...baseConsole,
-          log: (...args: ReadonlyArray<unknown>) => {
-            output.push(args.join(" "))
-          }
-        })
+        Effect.provideService(Console.Console, output)
       )
 
     yield* run(["add-todo", "--id", "cli-move", "--title", "CLI task", "--consistency", "strong"])
     yield* run(["move-todo", "--id", "cli-move", "--to", "work", "--consistency", "strong"])
     yield* run(["todo-list", "get", "--key", "work"])
-    assert.include(output.join("\n"), "CLI task")
+    assert.include((yield* output.logLines).join("\n"), "CLI task")
     const client = yield* TodosApi.client
     assert.strictEqual((yield* client.TodoList.get(home))!.todos.length, 0)
     assert.strictEqual((yield* client.TodoList.get(work))!.todos.length, 1)

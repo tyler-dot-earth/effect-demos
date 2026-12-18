@@ -147,12 +147,11 @@ for (const renderer of ["web", "terminal"] as const) {
 
         const play = web ?? tui!
 
-        const text =
-          failure._tag === "Rejected"
-            ? "first: that todo already exists"
-            : failure._tag === "Denied"
-              ? "first: the server doesn't know who you are"
-              : "first: saved; the list was slow to catch up"
+        const text = {
+          Rejected: "first: that todo already exists",
+          Denied: "first: the server doesn't know who you are",
+          TimedOut: "first: saved; the list was slow to catch up"
+        }[failure._tag]
 
         yield* play.expect(Locator.text(text)).toExist()
         assert.strictEqual(sends, 1)
