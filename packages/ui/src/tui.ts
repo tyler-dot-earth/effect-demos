@@ -1,6 +1,8 @@
+import type { Actor } from "@todos/domain/Actor.ts"
+import type { TodoItem } from "@todos/domain/TodoList.view.ts"
+import type { Watching } from "@todos/presence/rpcs.ts"
+import type { AddIntent } from "./logic.ts"
 import { home, work, listName } from "@todos/domain/List.ts"
-// The terminal view. Same logic as the web one; this adds what only a terminal
-// needs: which row is highlighted, which box has the keyboard, and quitting.
 import { OpenTui, OpenTuiCommand, OpenTuiSubscription } from "@effect/ui-opentui"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -36,49 +38,56 @@ export const TuiMessage = UiSchema.TaggedEnum({
   RequestedQuit: {}
 })
 
-// The history page, as in the browser: its own component, so it only asks for
-// the history while it's up. When there's an older page, the last row says so,
-// and enter on it loads it.
+const option = (name: string) => ({ name, description: "" })
+
 const olderRow = {
   more: "older…",
   loading: "loading older…",
   failed: "couldn't load older. enter to try again"
 }
 
+// History has its own component so the query runs only while the page is open.
 export const TuiHistory = OpenTui.component(HistoryLogic).make({
   view: (h) => {
-    const status = historyStatusIn(h.queries.history)
-    const failed = status === "failed" || status === "stale"
-    const entries = historyIn(h.queries.history)
-    const older = olderIn(h.queries.history)
+    const history = h.queries.history
+    const status = historyStatusIn(history)
+    const older = olderIn(history)
+
+    const rows = historyIn(history).map((entry) =>
+      option(`${timeOf(entry)}  ${describeEntry(entry)}`)
+    )
+
+    const statusIndex = rows.length
+    const canRetry = status === "failed" || status === "stale"
+
+    if (status !== "ready") {
+      let label: string = historyStatusText[status]
+
+      if (status === "denied") {
+        label += " Ctrl+L returns to Home."
+      }
+
+      if (canRetry) {
+        label += ". enter to try again"
+      }
+
+      rows.push(option(label))
+    }
+
+    const olderIndex = rows.length
+
+    if (older !== "none") {
+      rows.push(option(olderRow[older]))
+    }
 
     return h.select
       .style({ flexGrow: 1, marginTop: 1 })
       .prop("showDescription", false)
-      .options([
-        ...entries.map((entry) => ({
-          name: `${timeOf(entry)}  ${describeEntry(entry)}`,
-          description: ""
-        })),
-        ...(status === "ready"
-          ? []
-          : [
-              {
-                name:
-                  historyStatusText[status] +
-                  (status === "denied" ? " Ctrl+L returns to Home." : "") +
-                  (failed ? ". enter to try again" : ""),
-                description: ""
-              }
-            ]),
-        ...(older === "none" ? [] : [{ name: olderRow[older], description: "" }])
-      ])
+      .options(rows)
       .on("itemSelected", ({ index }) => {
-        if (failed && index === entries.length) {
+        if (index === statusIndex && canRetry) {
           return HistoryMessage.RequestedRetry()
         }
-
-        const olderIndex = entries.length + (status === "ready" ? 0 : 1)
 
         if (index === olderIndex && (older === "more" || older === "failed")) {
           return HistoryMessage.RequestedOlder()
@@ -89,6 +98,57 @@ export const TuiHistory = OpenTui.component(HistoryLogic).make({
       .focused(true)
   }
 })
+
+const connectionStatus = (
+  query: AsyncResult.AsyncResult<unknown, unknown>,
+  watching: Watching | null
+) => {
+  if (AsyncResult.isInitial(query)) {
+    return "connecting…"
+  }
+
+  if (AsyncResult.isFailure(query)) {
+    const problem = listReadProblem(query)
+
+    return problem === null
+      ? "can't reach the server, retrying…"
+      : explainProblem(problem) + " · Ctrl+L: Home"
+  }
+
+  return watching === null ? "live" : `live · ${describeWatching(watching)}`
+}
+
+const todoLabel = (todo: TodoItem, me: Actor) => {
+  const owner = describeOwner(todo, me)
+  const mark = todo.done ? "✓" : "○"
+
+  return `${mark} ${todo.title}${owner === "" ? "" : `  (${owner})`}`
+}
+
+const isRetry = ({ state }: AddIntent) =>
+  state._tag === "Unknown" || (state._tag === "Sending" && state.commandId !== null)
+
+const retryLabel = (add: AddIntent) => {
+  const action = add.state._tag === "Unknown" ? "retry add" : "retrying add"
+
+  return `${action}: ${add.input.title}`
+}
+
+const todoShortcut = (todo: TodoItem | undefined, me: Actor, key: string) => {
+  if (!todo) {
+    return undefined
+  }
+
+  if (key === "d") {
+    return TodoMessage.RequestedRemove({ id: todo.id })
+  }
+
+  if (offeredToMe(todo, me) && (key === "y" || key === "n")) {
+    return TodoMessage.RequestedAnswer({ id: todo.id, accept: key === "y" })
+  }
+
+  return undefined
+}
 
 // The screen, with nothing plugged in. Cases use this one.
 export const TuiTodosView = OpenTui.component(TodoLogic, {
@@ -123,124 +183,96 @@ export const TuiTodosView = OpenTui.component(TodoLogic, {
     ])
   ],
   view: (h, model) => {
+    const list = listOn(model.route)
+    const status = connectionStatus(h.queries.todos, model.watching)
+
+    const screen = h.box
+      .style({ border: true, flexDirection: "column", padding: 1, height: "100%" })
+      .title(` effect todos · ${listName(list)} · ${model.me} · ${status} `)
+
+    if (pageOf(model.route) === "History") {
+      return screen.children(
+        h.text(h.b("history"), ", newest first"),
+        TuiHistory(h, { key: list, props: { list } }),
+        h.text(h.b("ctrl+r"), " back to todos  ", h.b("esc"), " quit")
+      )
+    }
+
+    const draft = h.input
+      .placeholder("what needs doing?")
+      .value(model.form.values.title)
+      .focused(model.focus === "draft")
+      .on("input", ({ value }) => TodoMessage.ChangedDraft({ value }))
+      .on("enter", () => TodoMessage.RequestedAdd({ id: newTodoId() }))
+
     const todos = todosIn(h.queries.todos)
+    const retries = model.adds.filter(isRetry)
 
-    // The list can shrink under the cursor, so keep it on a real row.
-    const retries = model.adds.filter(
-      (add) =>
-        add.state._tag === "Unknown" ||
-        (add.state._tag === "Sending" && add.state.commandId !== null)
-    )
+    const rows = [
+      ...todos.map((todo) => option(todoLabel(todo, model.me))),
+      ...retries.map((retry) => option(retryLabel(retry)))
+    ]
 
-    const highlighted = Math.min(model.highlighted, Math.max(todos.length + retries.length - 1, 0))
+    // A live update can remove the row under the cursor.
+    const highlighted = Math.min(model.highlighted, Math.max(rows.length - 1, 0))
+
+    const selectRow = (index: number) => {
+      const todo = todos[index]
+
+      if (todo) {
+        return TodoMessage.RequestedToggle({ id: todo.id, done: !todo.done })
+      }
+
+      const retry = retries[index - todos.length]
+
+      if (retry?.state._tag === "Unknown") {
+        return TodoMessage.RequestedRetryAdd({ id: retry.input.id })
+      }
+
+      return undefined
+    }
+
+    const picker = h.select
+      .style({ flexGrow: 1, marginTop: 1 })
+      .prop("showDescription", false)
+      .options(rows)
+      .selectedIndex(highlighted)
+      .focused(model.focus === "list")
+      .on("selectionChanged", ({ index }) => TuiMessage.Highlighted({ index }))
+      .on("itemSelected", ({ index }) => selectRow(index))
+      .on("keydown", ({ key }) => todoShortcut(todos[highlighted], model.me, key))
+
     const title = AddForm.validate(model.form).fields.title
 
-    const status = AsyncResult.isInitial(h.queries.todos)
-      ? "connecting…"
-      : AsyncResult.isFailure(h.queries.todos)
-        ? listReadProblem(h.queries.todos) === null
-          ? "can't reach the server, retrying…"
-          : explainProblem(listReadProblem(h.queries.todos)!) + " · Ctrl+L: Home"
-        : model.watching === null
-          ? "live"
-          : `live · ${describeWatching(model.watching)}`
+    const updates = model.adds.map((add) =>
+      h.text.key(add.input.id).children(`${add.input.title}: ${addStatus(add)}`)
+    )
 
-    return h.box
-      .style({ border: true, flexDirection: "column", padding: 1, height: "100%" })
-      .title(` effect todos · ${listName(listOn(model.route))} · ${model.me} · ${status} `)
-      .children(
-        ...(pageOf(model.route) === "History"
-          ? [
-              h.text(h.b("history"), ", newest first"),
-              TuiHistory(h, { key: listOn(model.route), props: { list: listOn(model.route) } }),
-              h.text(h.b("ctrl+r"), " back to todos  ", h.b("esc"), " quit")
-            ]
-          : [
-              h.input
-                .placeholder("what needs doing?")
-                .value(model.form.values.title)
-                .focused(model.focus === "draft")
-                .on("input", ({ value }) => TodoMessage.ChangedDraft({ value }))
-                .on("enter", () => TodoMessage.RequestedAdd({ id: newTodoId() })),
-              h.select
-                .style({ flexGrow: 1, marginTop: 1 })
-                .prop("showDescription", false)
-                .options([
-                  ...todos.map((todo) => {
-                    const owner = describeOwner(todo, model.me)
+    const shortcuts = h.text(
+      h.b("tab"),
+      " switch  ",
+      h.b("ctrl+l"),
+      " Home / Work  ",
+      h.b("enter"),
+      " add / toggle  ",
+      h.b("d"),
+      " delete  ",
+      h.b("y/n"),
+      " take / decline  ",
+      h.b("ctrl+r"),
+      " history  ",
+      h.b("esc"),
+      " quit"
+    )
 
-                    return {
-                      name: `${todo.done ? "✓" : "○"} ${todo.title}${owner === "" ? "" : `  (${owner})`}`,
-                      description: ""
-                    }
-                  }),
-                  ...retries.map((add) => ({
-                    name:
-                      (add.state._tag === "Unknown" ? "retry add: " : "retrying add: ") +
-                      add.input.title,
-                    description: ""
-                  }))
-                ])
-                .selectedIndex(highlighted)
-                .focused(model.focus === "list")
-                .on("selectionChanged", ({ index }) => TuiMessage.Highlighted({ index }))
-                .on("itemSelected", ({ index }) => {
-                  const retry = retries[index - todos.length]
-
-                  if (retry) {
-                    return retry.state._tag === "Unknown"
-                      ? TodoMessage.RequestedRetryAdd({ id: retry.input.id })
-                      : undefined
-                  }
-
-                  const todo = todos[index]
-
-                  return todo
-                    ? TodoMessage.RequestedToggle({ id: todo.id, done: !todo.done })
-                    : undefined
-                })
-                .on("keydown", ({ key }) => {
-                  const todo = todos[highlighted]
-
-                  if (!todo) {
-                    return undefined
-                  }
-
-                  if (key === "d") {
-                    return TodoMessage.RequestedRemove({ id: todo.id })
-                  }
-
-                  // An offer to you: y takes it, n turns it down.
-                  if (offeredToMe(todo, model.me) && (key === "y" || key === "n")) {
-                    return TodoMessage.RequestedAnswer({ id: todo.id, accept: key === "y" })
-                  }
-
-                  return undefined
-                }),
-              title._tag === "Invalid" && h.text.style({ fg: "red" }).children(title.errors[0]),
-              ...model.adds.map((add) =>
-                h.text.key(add.input.id).children(add.input.title + ": " + addStatus(add))
-              ),
-              model.error !== null &&
-                h.text.style({ fg: "red" }).children(explainProblem(model.error)),
-              h.text(
-                h.b("tab"),
-                " switch  ",
-                h.b("ctrl+l"),
-                " Home / Work  ",
-                h.b("enter"),
-                " add / toggle  ",
-                h.b("d"),
-                " delete  ",
-                h.b("y/n"),
-                " take / decline  ",
-                h.b("ctrl+r"),
-                " history  ",
-                h.b("esc"),
-                " quit"
-              )
-            ])
-      )
+    return screen.children(
+      draft,
+      picker,
+      title._tag === "Invalid" && h.text.style({ fg: "red" }).children(title.errors[0]),
+      ...updates,
+      model.error !== null && h.text.style({ fg: "red" }).children(explainProblem(model.error)),
+      shortcuts
+    )
   }
 })
 
