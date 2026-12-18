@@ -142,6 +142,7 @@ it.effect(
       const receipts = panel(play).state.trace.filter((row) => row.side === "backend")
       assert.strictEqual(receipts.length, 2)
       assert.isTrue(receipts.every((row) => row.text.endsWith("version 1")))
+      assert.isTrue(receipts.every((row) => row.text.includes("returned receipt")))
       yield* play.click(HtmlLocator.role("button", { name: "Inspect saved state" }))
       assert.deepStrictEqual(panel(play).state.evidence, first)
       yield* play.click(HtmlLocator.role("button", { name: "Reset sandbox" }))

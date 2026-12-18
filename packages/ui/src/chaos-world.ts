@@ -425,7 +425,7 @@ const makeChaos = (
           const receipt = yield* Fiber.join(sent)
           yield* trace(
             "backend",
-            id + " committed " + receipt.stream + " version " + receipt.version
+            id + " returned receipt " + receipt.stream + " version " + receipt.version
           )
 
           if (fault === "duplicate") {
