@@ -38,13 +38,15 @@ const shows: Record<keyof typeof cases, Locator.Locator> = {
 describe("cases", () => {
   for (const key of Object.keys(shows) as Array<keyof typeof cases>) {
     it.effect(cases[key].name, () =>
-      Effect.gen(function*() {
+      Effect.gen(function* () {
         const play = yield* HtmlPlay.fromCase(cases[key])
         yield* play.expect(shows[key]).toExist()
+
         for (const name of ["sam", "alex", "guest"]) {
           yield* play.expect(HtmlLocator.role("link", { name })).toHaveCount(0)
         }
-      }).pipe(Effect.scoped, Effect.provide(TestHost.layer())))
+      }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
+    )
   }
 })
 
@@ -52,27 +54,30 @@ describe("cases", () => {
 // screen shows whatever came out.
 describe("cases made by the real model", () => {
   it.effect("the list has both todos", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const play = yield* HtmlPlay.fromCase(cases.afterShopping)
       yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(2)
-    }).pipe(Effect.scoped, Effect.provide(TestHost.layer())))
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
+  )
 
   it.effect("the history has all five changes", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const play = yield* HtmlPlay.fromCase(cases.afterShoppingHistory)
       yield* play.expect(HtmlLocator.role("listitem")).toHaveCount(5)
-    }).pipe(Effect.scoped, Effect.provide(TestHost.layer())))
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
+  )
 })
 
 // The history holds every page it's loaded: "older" adds the next one under it.
 describe("older history", () => {
   it.effect("older loads the page behind, and then there's no more", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const play = yield* HtmlPlay.fromCase(cases.moreHistory)
       yield* play.expect(HtmlLocator.role("listitem")).toHaveCount(4)
       yield* play.click(HtmlLocator.role("button", { name: "older" }))
       yield* play.expect(HtmlLocator.role("listitem")).toHaveCount(5)
       yield* play.expect(Locator.text("alex added buy milk")).toExist()
       yield* play.expect(HtmlLocator.role("button", { name: "older" })).toHaveCount(0)
-    }).pipe(Effect.scoped, Effect.provide(TestHost.layer())))
+    }).pipe(Effect.scoped, Effect.provide(TestHost.layer()))
+  )
 })

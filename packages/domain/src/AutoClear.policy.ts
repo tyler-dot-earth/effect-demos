@@ -21,17 +21,25 @@ export const clearAfter = "10 seconds"
 // the last one, so tick, untick, tick gets a fresh 10 seconds.
 const clearing = "clear"
 
-export class AutoClear extends Domain.Policy("AutoClear", {
-  from: Todo,
-  on: [TodoMarked]
-}, { description: "Ticked todos clear themselves unless unticked in time." }) {}
+export class AutoClear extends Domain.Policy(
+  "AutoClear",
+  {
+    from: Todo,
+    on: [TodoMarked]
+  },
+  { description: "Ticked todos clear themselves unless unticked in time." }
+) {}
 
 export const AutoClearLive = AutoClear.toLayer(
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const todos = yield* Todo
-    return Effect.fn(function*({ source, event }) {
+
+    return Effect.fn(function* ({ source, event }) {
       if (event.done) {
-        yield* todos.schedule(new ClearTodo({ id: source.id }), { after: clearAfter, commandId: clearing })
+        yield* todos.schedule(new ClearTodo({ id: source.id }), {
+          after: clearAfter,
+          commandId: clearing
+        })
       } else {
         yield* todos.unschedule(source.id, clearing).pipe(
           // Already fired (ClearTodo found it unticked and did nothing), or this

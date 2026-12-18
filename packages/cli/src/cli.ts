@@ -12,13 +12,14 @@ import { actorFromEnv, apiUrl, connectFromEnv } from "@todos/ui/connect.ts"
 import { ActorFromInput } from "@todos/domain/Actor.ts"
 import { TitleFromInput } from "@todos/domain/Title.ts"
 import { newTodoId, TodoId } from "@todos/domain/Todo.id.ts"
-import { type TodoItem } from "@todos/domain/TodoList.view.ts"
+import type { TodoItem } from "@todos/domain/TodoList.view.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 import { sendAs } from "@todos/domain/session.ts"
 import { describeOwner, explainProblem, Problem } from "@todos/ui/logic.ts"
 
 const render = (todo: TodoItem, me: string) => {
   const owner = describeOwner(todo, me)
+
   return `${todo.done ? "✓" : "○"} ${todo.id}  ${todo.title}${owner === "" ? "" : `  (${owner})`}`
 }
 
@@ -29,12 +30,15 @@ const messageFor = (error: unknown) =>
   isProblem(error)
     ? explainProblem(error)
     : error instanceof RpcClientError.RpcClientError
-    ? "can't reach the server. is `pnpm dev` running?"
-    : String(error)
+      ? "can't reach the server. is `pnpm dev` running?"
+      : String(error)
 
 // A UserError prints as one clean line and exits 1, with no stack trace.
 const explain = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.mapError(effect, (cause) => new CliError.UserError({ cause, userMessage: messageFor(cause) }))
+  Effect.mapError(
+    effect,
+    (cause) => new CliError.UserError({ cause, userMessage: messageFor(cause) })
+  )
 
 // The domain schemas validate arguments too, so a bad value never leaves the shell.
 const id = Argument.String("id").pipe(Argument.withSchema(TodoId))
@@ -42,12 +46,18 @@ const id = Argument.String("id").pipe(Argument.withSchema(TodoId))
 // "strong": answer once the list includes this change, not just once it's saved.
 const strong = { consistency: "strong" } as const
 
-const listFlag = Flag.ChoiceWithValue("list", [["home", home], ["work", work]]).pipe(Flag.withDefault(home), Flag.withDescription("Home (default) or Work, which requires sam or alex"))
+const listFlag = Flag.ChoiceWithValue("list", [
+  ["home", home],
+  ["work", work]
+]).pipe(
+  Flag.withDefault(home),
+  Flag.withDescription("Home (default) or Work, which requires sam or alex")
+)
 
 const add = Command.make(
   "add",
   { list: listFlag, title: Argument.String("title").pipe(Argument.withSchema(TitleFromInput)) },
-  Effect.fn(function*({ title, list }) {
+  Effect.fn(function* ({ title, list }) {
     const todos = yield* TodosApi.Client
     const id = newTodoId()
     const me = yield* actorFromEnv
@@ -58,8 +68,14 @@ const add = Command.make(
 
 const list = Command.make(
   "list",
-  { list: listFlag, open: Flag.Boolean("open").pipe(Flag.withDescription("Only unfinished todos"), Flag.withDefault(false)) },
-  Effect.fn(function*({ open, list }) {
+  {
+    list: listFlag,
+    open: Flag.Boolean("open").pipe(
+      Flag.withDescription("Only unfinished todos"),
+      Flag.withDefault(false)
+    )
+  },
+  Effect.fn(function* ({ open, list }) {
     const todos = yield* TodosApi.Client
     const me = yield* actorFromEnv
     const view = yield* todos.TodoList.get(list)
@@ -71,7 +87,7 @@ const list = Command.make(
 const done = Command.make(
   "done",
   { id, list: listFlag },
-  Effect.fn(function*({ id, list }) {
+  Effect.fn(function* ({ id, list }) {
     const todos = yield* TodosApi.Client
     yield* todos.MarkTodo({ id, done: true, list }, strong)
     yield* Console.log(`done ${id}`)
@@ -81,7 +97,7 @@ const done = Command.make(
 const remove = Command.make(
   "rm",
   { id, list: listFlag },
-  Effect.fn(function*({ id, list }) {
+  Effect.fn(function* ({ id, list }) {
     const todos = yield* TodosApi.Client
     yield* todos.RemoveTodo({ id, list }, strong)
     yield* Console.log(`removed ${id}`)
@@ -91,7 +107,7 @@ const remove = Command.make(
 const give = Command.make(
   "give",
   { list: listFlag, id, to: Argument.String("to").pipe(Argument.withSchema(ActorFromInput)) },
-  Effect.fn(function*({ id, to, list }) {
+  Effect.fn(function* ({ id, to, list }) {
     const todos = yield* TodosApi.Client
     yield* todos.OfferTodo({ id, to, list }, strong)
     yield* Console.log(`offered ${id} to ${to}. it's theirs once they take it.`)
@@ -102,24 +118,37 @@ const answer = (accept: boolean) =>
   Command.make(
     accept ? "take" : "decline",
     { id, list: listFlag },
-    Effect.fn(function*({ id, list }) {
+    Effect.fn(function* ({ id, list }) {
       const todos = yield* TodosApi.Client
       yield* todos.AnswerOffer({ id, accept, list }, strong)
       yield* Console.log(`${accept ? "took" : "declined"} ${id}`)
     }, explain)
-  ).pipe(Command.withDescription(accept ? "Take a todo offered to you" : "Turn down a todo offered to you"))
+  ).pipe(
+    Command.withDescription(
+      accept ? "Take a todo offered to you" : "Turn down a todo offered to you"
+    )
+  )
 
-const move = Command.make("move", {
-  id, list: listFlag, to: Flag.ChoiceWithValue("to", [["home", home], ["work", work]])
-}, Effect.fn(function*({ id, list, to }) {
-  yield* (yield* TodosApi.Client).MoveTodo({ id, list, to }, strong)
-  yield* Console.log(`moved ${id} to ${to === work ? "Work" : "Home"}`)
-}, explain)).pipe(Command.withDescription("Move your todo without changing its identity"))
+const move = Command.make(
+  "move",
+  {
+    id,
+    list: listFlag,
+    to: Flag.ChoiceWithValue("to", [
+      ["home", home],
+      ["work", work]
+    ])
+  },
+  Effect.fn(function* ({ id, list, to }) {
+    yield* (yield* TodosApi.Client).MoveTodo({ id, list, to }, strong)
+    yield* Console.log(`moved ${id} to ${to === work ? "Work" : "Home"}`)
+  }, explain)
+).pipe(Command.withDescription("Move your todo without changing its identity"))
 
 const watch = Command.make(
   "watch",
   { list: listFlag },
-  Effect.fn(function*({ list }) {
+  Effect.fn(function* ({ list }) {
     const todos = yield* TodosApi.Client
     const me = yield* actorFromEnv
     yield* todos.TodoList.watch(list).pipe(
@@ -136,18 +165,31 @@ const watch = Command.make(
 //   pnpm todo api add-todo --id milk --title "buy milk"
 //   pnpm todo api recent-history --take 5
 
-
 // The raw calls go over plain HTTP, as you.
-const overHttp = Layer.unwrap(Effect.zipWith(apiUrl, actorFromEnv, (url, me) =>
-  Layer.merge(
-    Domain.protocolHttp(`${url}/api`).pipe(Layer.provide(FetchHttpClient.layer)),
-    sendAs(me)
-  )))
+const overHttp = Layer.unwrap(
+  Effect.zipWith(apiUrl, actorFromEnv, (url, me) =>
+    Layer.merge(
+      Domain.protocolHttp(`${url}/api`).pipe(Layer.provide(FetchHttpClient.layer)),
+      sendAs(me)
+    )
+  )
+)
 
 Command.make("todo").pipe(
   // You're TODO_ACTOR, or your login name.
   Command.withDescription("Manage todos on the demo server"),
-  Command.withSubcommands([move, add, list, done, remove, give, answer(true), answer(false), watch, api]),
+  Command.withSubcommands([
+    move,
+    add,
+    list,
+    done,
+    remove,
+    give,
+    answer(true),
+    answer(false),
+    watch,
+    api
+  ]),
   Command.run({ version: "1.0.0" }),
   Effect.provide(Layer.mergeAll(connectFromEnv, overHttp, NodeServices.layer)),
   NodeRuntime.runMain

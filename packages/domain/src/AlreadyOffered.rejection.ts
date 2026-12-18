@@ -2,4 +2,8 @@
 // as it is: nobody can tick it, remove it, or offer it again.
 import * as Domain from "@alchemy.run/domain"
 
-export class AlreadyOffered extends Domain.Rejection("AlreadyOffered", {}, { httpApiStatus: 409 }) {}
+export class AlreadyOffered extends Domain.Rejection(
+  "AlreadyOffered",
+  {},
+  { httpApiStatus: 409 }
+) {}

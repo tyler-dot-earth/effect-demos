@@ -19,29 +19,46 @@ class BrowserSession extends Query.Service<BrowserSession>()("BrowserSession", {
   server: false
 }) {}
 
-const BrowserData = Layer.unwrap(Effect.sync(() => {
-  const me = Option.getOrElse(
-    Schema.decodeUnknownOption(ActorFromInput)(new URLSearchParams(window.location.search).get("as")),
-    () => guest
-  )
-  return Layer.mergeAll(
-    connectUi(window.location.origin, "web", me),
-    BrowserSession.toLayer(Effect.succeed(() => Effect.map(Router.props(AppRoute), ({ route }) => ({ route, me }))))
-  )
-}))
+const BrowserData = Layer.unwrap(
+  Effect.sync(() => {
+    const me = Option.getOrElse(
+      Schema.decodeUnknownOption(ActorFromInput)(
+        new URLSearchParams(window.location.search).get("as")
+      ),
+      () => guest
+    )
+
+    return Layer.mergeAll(
+      connectUi(window.location.origin, "web", me),
+      BrowserSession.toLayer(
+        Effect.succeed(() => Effect.map(Router.props(AppRoute), ({ route }) => ({ route, me })))
+      )
+    )
+  })
+)
 
 const WebContent = Html.component({
   name: "WebContent",
   model: Schema.Null,
   message: Schema.Never,
   queries: { session: { query: BrowserSession, args: () => ({}) } }
-}).make({
-  init: () => null,
-  update: ($) => $.model,
-  view: (h) => AsyncResult.isSuccess(h.queries.session)
-    ? WebTodos(h, { props: { ...h.queries.session.value, drafts: true, actorLinks: true, windowTitle: destinationTitle("todos") } })
-    : h.p.attr("role", "status").children("connecting…")
-}).pipe(Component.provide(BrowserData, { server: false }))
+})
+  .make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) =>
+      AsyncResult.isSuccess(h.queries.session)
+        ? WebTodos(h, {
+            props: {
+              ...h.queries.session.value,
+              drafts: true,
+              actorLinks: true,
+              windowTitle: destinationTitle("todos")
+            }
+          })
+        : h.p.attr("role", "status").children("connecting…")
+  })
+  .pipe(Component.provide(BrowserData, { server: false }))
 
 export const WebApplication = Html.component({
   name: "WebApplication",
@@ -52,9 +69,12 @@ export const WebApplication = Html.component({
   init: () => null,
   update: ($) => $.model,
   head: () => [Head.title("effect todos")],
-  view: (h) => h.main(
-    h.header.class("app-home-heading").children(h.h1("effect todos"), AppNavigation(h, { props: { page: "todos" } })),
-    WebContent(h, {}),
-    HowItWorks(h, { props: todosLesson })
-  )
+  view: (h) =>
+    h.main(
+      h.header
+        .class("app-home-heading")
+        .children(h.h1("effect todos"), AppNavigation(h, { props: { page: "todos" } })),
+      WebContent(h, {}),
+      HowItWorks(h, { props: todosLesson })
+    )
 })

@@ -4,7 +4,8 @@ import * as Domain from "@alchemy.run/domain"
 import { Config, Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Socket } from "effect/socket"
-import { type Actor, ActorFromInput, guest } from "@todos/domain/Actor.ts"
+import { ActorFromInput, guest } from "@todos/domain/Actor.ts"
+import type { Actor } from "@todos/domain/Actor.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 import { Presence, PresenceClientWebSocket } from "@todos/presence/client.ts"
 import type { Surface } from "@todos/presence/rpcs.ts"
@@ -40,5 +41,6 @@ export const actorFromEnv = Config.schema(ActorFromInput, "TODO_ACTOR").pipe(
 
 // For programs run from a shell, which find the server through API_URL.
 export const connectFromEnv = Layer.unwrap(Effect.zipWith(apiUrl, actorFromEnv, connect))
+
 export const connectUiFromEnv = (surface: Surface) =>
   Layer.unwrap(Effect.zipWith(apiUrl, actorFromEnv, (url, me) => connectUi(url, surface, me)))

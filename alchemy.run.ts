@@ -13,8 +13,9 @@ export default Alchemy.Stack(
     // What alchemy has created is recorded in .alchemy/, next to this file.
     state: Alchemy.localState()
   },
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const worker = yield* TodosWorker
+
     return { url: worker.url.as<string>() }
   })
 )

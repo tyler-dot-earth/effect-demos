@@ -29,7 +29,12 @@ const state = <A, E>(
   changes: Partial<Component.Model<typeof TuiTodosView>> = {}
 ) => {
   const model = screen(changes)
-  return { props: { route: model.route, me: model.me }, model, layer: Layer.merge(layer, routerAt(model.route)) }
+
+  return {
+    props: { route: model.route, me: model.me },
+    model,
+    layer: Layer.merge(layer, routerAt(model.route))
+  }
 }
 
 const onHistory = { route: AppRoute.Todos({ search: { tab: "history" } }) }

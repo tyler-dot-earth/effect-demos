@@ -10,11 +10,21 @@ import { ListId } from "./TodoList.view.ts"
 
 export class HistoryChanged extends Domain.Event("HistoryChanged", { todoId: TodoId }) {}
 
-export class HistoryFeed extends Domain.Stream("HistoryFeed", {
-  key: ListId, middleware: [ReadSession], rejects: [NotListMember],
-  entries: [HistoryChanged]
-}, { description: "A signal each time history changes in one permitted list." }) {}
+export class HistoryFeed extends Domain.Stream(
+  "HistoryFeed",
+  {
+    key: ListId,
+    middleware: [ReadSession],
+    rejects: [NotListMember],
+    entries: [HistoryChanged]
+  },
+  { description: "A signal each time history changes in one permitted list." }
+) {}
 
-export const HistoryFeedLive = HistoryFeed.toLayer(Effect.succeed(Effect.fn(function*({ key }) {
-  yield* requireMember(key, (yield* CurrentActor).name)
-})))
+export const HistoryFeedLive = HistoryFeed.toLayer(
+  Effect.succeed(
+    Effect.fn(function* ({ key }) {
+      yield* requireMember(key, (yield* CurrentActor).name)
+    })
+  )
+)

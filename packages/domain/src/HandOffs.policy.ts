@@ -19,27 +19,39 @@ export const offerLasts = "1 day"
 // One deadline per todo: a todo is only ever on offer to one person.
 const deadline = "expire offer"
 
-export class HandOffs extends Domain.Policy("HandOffs", {
-  from: Todo,
-  on: [TodoOffered, OfferAnswered, OfferLapsed]
-}, { description: "Runs a hand-off for each offer, with a deadline." }) {}
+export class HandOffs extends Domain.Policy(
+  "HandOffs",
+  {
+    from: Todo,
+    on: [TodoOffered, OfferAnswered, OfferLapsed]
+  },
+  { description: "Runs a hand-off for each offer, with a deadline." }
+) {}
 
 export const HandOffsLive = HandOffs.toLayer(
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const todos = yield* Todo
     const handOffs = yield* HandOff
-    return Effect.fn(function*({ source, event }) {
+
+    return Effect.fn(function* ({ source, event }) {
       switch (event._tag) {
         case "TodoOffered": {
           // Starting again with the same key returns the same run, so a
           // redelivered event can't start two.
-          yield* handOffs.start(event.handOff, { todo: source.id, from: event.from, to: event.to, title: event.title })
+          yield* handOffs.start(event.handOff, {
+            todo: source.id,
+            from: event.from,
+            to: event.to,
+            title: event.title
+          })
           yield* todos.schedule(new ExpireOffer({ id: source.id, handOff: event.handOff }), {
             after: offerLasts,
             commandId: deadline
           })
+
           return
         }
+
         case "OfferAnswered": {
           yield* handOffs.get(event.handOff).signal(Answer, event.accept ? "accepted" : "declined")
           yield* todos.unschedule(source.id, deadline).pipe(
@@ -51,8 +63,10 @@ export const HandOffsLive = HandOffs.toLayer(
               NotScheduled: () => Effect.void
             })
           )
+
           return
         }
+
         case "OfferLapsed":
           return yield* handOffs.get(event.handOff).signal(Answer, "lapsed")
       }

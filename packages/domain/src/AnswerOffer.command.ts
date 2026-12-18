@@ -10,7 +10,8 @@ import { Title } from "./Title.ts"
 import { TodoId } from "./Todo.id.ts"
 import { TodoNotFound } from "./TodoNotFound.rejection.ts"
 
-export class OfferAnswered extends Domain.Event("OfferAnswered", { list: Schema.optionalKey(ListId),
+export class OfferAnswered extends Domain.Event("OfferAnswered", {
+  list: Schema.optionalKey(ListId),
   handOff: HandOffId,
   title: Title,
   by: Actor,
@@ -20,9 +21,13 @@ export class OfferAnswered extends Domain.Event("OfferAnswered", { list: Schema.
 // Not offered to you, or already answered.
 export class NoOfferForYou extends Domain.Rejection("NoOfferForYou", {}, { httpApiStatus: 409 }) {}
 
-export class AnswerOffer extends Domain.Command("AnswerOffer", {
-  input: { list: Schema.optionalKey(ListId), id: TodoId, accept: Schema.Boolean },
-  events: [OfferAnswered],
-  rejects: [NotListMember, ListChanged, TodoNotFound, NoOfferForYou],
-  middleware: [Session, ListAccess]
-}, { description: "Take a todo someone offered you, or turn it down." }) {}
+export class AnswerOffer extends Domain.Command(
+  "AnswerOffer",
+  {
+    input: { list: Schema.optionalKey(ListId), id: TodoId, accept: Schema.Boolean },
+    events: [OfferAnswered],
+    rejects: [NotListMember, ListChanged, TodoNotFound, NoOfferForYou],
+    middleware: [Session, ListAccess]
+  },
+  { description: "Take a todo someone offered you, or turn it down." }
+) {}

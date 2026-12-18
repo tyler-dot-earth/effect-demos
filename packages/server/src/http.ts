@@ -9,11 +9,23 @@ import { TodosMcp } from "./agent.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
 
 export const TodosHttp = DomainHttp.toHttpApi(TodosApi, {
-  expose: ["MoveTodo", "AddTodo", "MarkTodo", "RemoveTodo", "OfferTodo", "AnswerOffer", "TodoList.get", "TodoList.watch", "RecentHistory"]
+  expose: [
+    "MoveTodo",
+    "AddTodo",
+    "MarkTodo",
+    "RemoveTodo",
+    "OfferTodo",
+    "AnswerOffer",
+    "TodoList.get",
+    "TodoList.watch",
+    "RecentHistory"
+  ]
 })
 
 export const HttpRoutes = Layer.mergeAll(
-  HttpApiBuilder.layer(TodosHttp.api, { openapiPath: "/openapi.json" }).pipe(Layer.provide(TodosHttp.layer)),
+  HttpApiBuilder.layer(TodosHttp.api, { openapiPath: "/openapi.json" }).pipe(
+    Layer.provide(TodosHttp.layer)
+  ),
   HttpApiScalar.layer(TodosHttp.api),
   TodosMcp
 ).pipe(Layer.provide([HttpPlatform.layer, Etag.layer]))

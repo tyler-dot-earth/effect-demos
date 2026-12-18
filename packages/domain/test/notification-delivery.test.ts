@@ -19,57 +19,145 @@ import { Notifier, NotifierDown } from "../src/Notifier.external.ts"
 import { makeDemoReceiver } from "../src/notification-delivery.ts"
 import { Title } from "../src/Title.ts"
 
-const notice = { deliveryKey: "offer-1", to: Actor.make("alex"), from: Actor.make("sam"), title: Title.make("buy milk") }
-it.effect("concurrent identical sends deliver once, distinct offers survive and saturation never evicts", () => Effect.gen(function*() {
-  const delivered: string[] = []
-  const receive = makeDemoReceiver((n) => Effect.sync(() => { delivered.push(n.deliveryKey) }), 2)
-  yield* Effect.all([receive(notice), receive(notice)], { concurrency: "unbounded" })
-  yield* receive({ ...notice, deliveryKey: "offer-2" })
-  assert.deepStrictEqual(delivered, ["offer-1", "offer-2"])
-  assert.isTrue(Exit.isFailure(yield* Effect.exit(receive({ ...notice, title: Title.make("changed payload") }))))
-  assert.isTrue(Exit.isFailure(yield* Effect.exit(receive({ ...notice, deliveryKey: "offer-3" }))))
-  yield* receive(notice)
-  assert.deepStrictEqual(delivered, ["offer-1", "offer-2"])
-  const independent = makeDemoReceiver((n) => Effect.sync(() => { delivered.push(n.deliveryKey) }))
-  yield* independent(notice)
-  assert.strictEqual(delivered.length, 3)
-}))
-it.effect("a real typed receiver failure leaves the same send retryable", () => Effect.gen(function*() {
-  let attempts = 0
-  const receive = makeDemoReceiver(() => Effect.suspend(() => ++attempts === 1 ? Effect.fail(new NotifierDown()) : Effect.void))
-  assert.isTrue(Exit.isFailure(yield* Effect.exit(receive(notice))))
-  yield* receive(notice)
-  yield* receive(notice)
-  assert.strictEqual(attempts, 2)
-}))
+const notice = {
+  deliveryKey: "offer-1",
+  to: Actor.make("alex"),
+  from: Actor.make("sam"),
+  title: Title.make("buy milk")
+}
 
-it.effect("real handoff offers get different delivery identities even with the same title", () => Effect.gen(function*() {
-  const received: string[] = []
-  const receiver = makeDemoReceiver(({ deliveryKey }) => Effect.sync(() => { received.push(deliveryKey) }))
-  const layer = TodosHandlers.pipe(Layer.provide(HistoryStoreMemory), Layer.provide(Notifier.toLayer(Effect.succeed({ offered: receiver }))))
-  const run = Story.make(Todos, { layer })
-  const a = Todo.ref(TodoId.make("first")), b = Todo.ref(TodoId.make("second"))
-  yield* run(
-    Story.given(a, new TodoAdded({ list: home, title: notice.title, by: notice.from })),
-    Story.given(b, new TodoAdded({ list: home, title: notice.title, by: notice.from })),
-    Story.provide(CurrentActor, { name: notice.from }),
-    ...[a, b].flatMap((todo) => [
-      Story.when(new OfferTodo({ id: todo.id, to: notice.to })),
-      Story.then(todo, new TodoOffered({ list: home, handOff: handOffId(todo.id, 1), title: notice.title, from: notice.from, to: notice.to })),
-      Story.call(Notifier.offered, { to: notice.to, title: notice.title }),
+it.effect(
+  "concurrent identical sends deliver once, distinct offers survive and saturation never evicts",
+  () =>
+    Effect.gen(function* () {
+      const delivered: Array<string> = []
+
+      const receive = makeDemoReceiver(
+        (n) =>
+          Effect.sync(() => {
+            delivered.push(n.deliveryKey)
+          }),
+        2
+      )
+
+      yield* Effect.all([receive(notice), receive(notice)], { concurrency: "unbounded" })
+      yield* receive({ ...notice, deliveryKey: "offer-2" })
+      assert.deepStrictEqual(delivered, ["offer-1", "offer-2"])
+      assert.isTrue(
+        Exit.isFailure(
+          yield* Effect.exit(receive({ ...notice, title: Title.make("changed payload") }))
+        )
+      )
+      assert.isTrue(
+        Exit.isFailure(yield* Effect.exit(receive({ ...notice, deliveryKey: "offer-3" })))
+      )
+      yield* receive(notice)
+      assert.deepStrictEqual(delivered, ["offer-1", "offer-2"])
+
+      const independent = makeDemoReceiver((n) =>
+        Effect.sync(() => {
+          delivered.push(n.deliveryKey)
+        })
+      )
+
+      yield* independent(notice)
+      assert.strictEqual(delivered.length, 3)
+    })
+)
+
+it.effect("a real typed receiver failure leaves the same send retryable", () =>
+  Effect.gen(function* () {
+    let attempts = 0
+
+    const receive = makeDemoReceiver(() =>
+      Effect.suspend(() => (++attempts === 1 ? Effect.fail(new NotifierDown()) : Effect.void))
+    )
+
+    assert.isTrue(Exit.isFailure(yield* Effect.exit(receive(notice))))
+    yield* receive(notice)
+    yield* receive(notice)
+    assert.strictEqual(attempts, 2)
+  })
+)
+
+it.effect("real handoff offers get different delivery identities even with the same title", () =>
+  Effect.gen(function* () {
+    const received: Array<string> = []
+
+    const receiver = makeDemoReceiver(({ deliveryKey }) =>
+      Effect.sync(() => {
+        received.push(deliveryKey)
+      })
+    )
+
+    const layer = TodosHandlers.pipe(
+      Layer.provide(HistoryStoreMemory),
+      Layer.provide(Notifier.toLayer(Effect.succeed({ offered: receiver })))
+    )
+
+    const run = Story.make(Todos, { layer })
+
+    const a = Todo.ref(TodoId.make("first")),
+      b = Todo.ref(TodoId.make("second"))
+
+    yield* run(
+      Story.given(a, new TodoAdded({ list: home, title: notice.title, by: notice.from })),
+      Story.given(b, new TodoAdded({ list: home, title: notice.title, by: notice.from })),
+      Story.provide(CurrentActor, { name: notice.from }),
+      ...[a, b].flatMap((todo) => [
+        Story.when(new OfferTodo({ id: todo.id, to: notice.to })),
+        Story.then(
+          todo,
+          new TodoOffered({
+            list: home,
+            handOff: handOffId(todo.id, 1),
+            title: notice.title,
+            from: notice.from,
+            to: notice.to
+          })
+        ),
+        Story.call(Notifier.offered, { to: notice.to, title: notice.title }),
+        Story.returned(Notifier.offered, undefined),
+        Story.saga(HandOff, handOffId(todo.id, 1), { _tag: "Running" })
+      ]),
+      Story.provide(CurrentActor, { name: notice.to }),
+      Story.when(new AnswerOffer({ id: a.id, accept: false })),
+      Story.then(
+        a,
+        new OfferAnswered({
+          list: home,
+          handOff: handOffId(a.id, 1),
+          title: notice.title,
+          by: notice.to,
+          accept: false
+        })
+      ),
+      Story.then(
+        a,
+        new OfferWithdrawn({
+          list: home,
+          title: notice.title,
+          owner: notice.from,
+          to: notice.to,
+          reason: "declined"
+        })
+      ),
+      Story.provide(CurrentActor, { name: notice.from }),
+      Story.when(new OfferTodo({ id: a.id, to: notice.to })),
+      Story.then(
+        a,
+        new TodoOffered({
+          list: home,
+          handOff: handOffId(a.id, 2),
+          title: notice.title,
+          from: notice.from,
+          to: notice.to
+        })
+      ),
+      Story.call(Notifier.offered, { deliveryKey: handOffId(a.id, 2) }),
       Story.returned(Notifier.offered, undefined),
-      Story.saga(HandOff, handOffId(todo.id, 1), { _tag: "Running" })
-    ]),
-    Story.provide(CurrentActor, { name: notice.to }),
-    Story.when(new AnswerOffer({ id: a.id, accept: false })),
-    Story.then(a, new OfferAnswered({ list: home, handOff: handOffId(a.id, 1), title: notice.title, by: notice.to, accept: false })),
-    Story.then(a, new OfferWithdrawn({ list: home, title: notice.title, owner: notice.from, to: notice.to, reason: "declined" })),
-    Story.provide(CurrentActor, { name: notice.from }),
-    Story.when(new OfferTodo({ id: a.id, to: notice.to })),
-    Story.then(a, new TodoOffered({ list: home, handOff: handOffId(a.id, 2), title: notice.title, from: notice.from, to: notice.to })),
-    Story.call(Notifier.offered, { deliveryKey: handOffId(a.id, 2) }),
-    Story.returned(Notifier.offered, undefined),
-    Story.saga(HandOff, handOffId(a.id, 2), { _tag: "Running" })
-  )
-  assert.deepStrictEqual(received, [handOffId(a.id, 1), handOffId(b.id, 1), handOffId(a.id, 2)])
-}))
+      Story.saga(HandOff, handOffId(a.id, 2), { _tag: "Running" })
+    )
+    assert.deepStrictEqual(received, [handOffId(a.id, 1), handOffId(b.id, 1), handOffId(a.id, 2)])
+  })
+)

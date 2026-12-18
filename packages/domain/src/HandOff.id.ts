@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import type { TodoId } from "./Todo.id.ts"
 
 export const HandOffId = Schema.String.pipe(Schema.brand("HandOffId"))
+
 export type HandOffId = typeof HandOffId.Type
 
 export const handOffId = (todo: TodoId, nth: number) => HandOffId.make(`${todo}#${nth}`)

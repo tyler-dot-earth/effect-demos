@@ -12,8 +12,21 @@ import { NoOfferForYou } from "@todos/domain/AnswerOffer.command.ts"
 import { NotYours } from "@todos/domain/NotYours.rejection.ts"
 import { AlreadyDone, AlreadyYours } from "@todos/domain/OfferTodo.command.ts"
 import { TodoNotFound } from "@todos/domain/TodoNotFound.rejection.ts"
-import { afterwards, alex, bread, eggs, entry, fakeServer, milk, routerAt, sam, serverDown, showing } from "./fake-server.ts"
-import { AddForm, AppRoute, emptyForm, maxTitleCase, NoAnswer, type Rejection } from "./logic.ts"
+import {
+  afterwards,
+  alex,
+  bread,
+  eggs,
+  entry,
+  fakeServer,
+  milk,
+  routerAt,
+  sam,
+  serverDown,
+  showing
+} from "./fake-server.ts"
+import { AddForm, AppRoute, emptyForm, maxTitleCase, NoAnswer } from "./logic.ts"
+import type { Rejection } from "./logic.ts"
 import { WebTodosView } from "./web.ts"
 
 // The screen's own state, starting fresh except for what you say.
@@ -37,18 +50,28 @@ const state = <A, E>(
   changes: Partial<Component.Model<typeof WebTodosView>> = {}
 ) => {
   const model = screen(changes)
-  return { props: { route: model.route, me: model.me, windowTitle: destinationTitle("gallery") }, model, layer: Layer.merge(layer, routerAt(model.route)) }
+
+  return {
+    props: { route: model.route, me: model.me, windowTitle: destinationTitle("gallery") },
+    model,
+    layer: Layer.merge(layer, routerAt(model.route))
+  }
 }
 
 const onHistory = { route: AppRoute.Todos({ search: { tab: "history" } }) }
 
-const refused = (rejection: Rejection) => state(fakeServer({ todos: showing(milk) }), { error: rejection })
+const refused = (rejection: Rejection) =>
+  state(fakeServer({ todos: showing(milk) }), { error: rejection })
 
 // One case for every way the domain can say no. A new rejection won't compile
 // until it has its line here.
 const refusals = {
   refusedListChanged: refused(new ListChanged()),
-  refusedNotListMember: state(fakeServer(), { error: new NotListMember(), me: guest, route: AppRoute.Todos({ search: { list: "work" } }) }),
+  refusedNotListMember: state(fakeServer(), {
+    error: new NotListMember(),
+    me: guest,
+    route: AppRoute.Todos({ search: { list: "work" } })
+  }),
   refusedTodoIdTaken: refused(new TodoIdTaken()),
   refusedTodoNotFound: refused(new TodoNotFound()),
   refusedNotYours: refused(new NotYours()),
@@ -86,9 +109,7 @@ export const someHistory = [
 ]
 
 // The page behind someHistory.
-export const olderHistory = [
-  entry("0", "added", "2026-01-01T11:00:00Z", alex)
-]
+export const olderHistory = [entry("0", "added", "2026-01-01T11:00:00Z", alex)]
 
 export const cases = Case.make(WebTodosView, {
   connecting: state(fakeServer({ todos: Stream.never })),

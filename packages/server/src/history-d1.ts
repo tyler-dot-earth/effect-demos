@@ -15,14 +15,18 @@ const Row = Schema.Struct({
   at: Schema.DateTimeUtcFromMillis,
   seq: Schema.Number
 })
+
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 
 // The store over any D1 client: the Worker's binding below, or a local SQLite
 // in test/history-store.test.ts.
-export const historyStoreOver = (db: Cloudflare.D1.QueryDatabaseClient): HistoryStore["Service"] => {
+export const historyStoreOver = (
+  db: Cloudflare.D1.QueryDatabaseClient
+): HistoryStore["Service"] => {
   const insert = db.prepare(
     "INSERT INTO history (list_id, id, todo_id, change, title, actor, at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (list_id, id) DO NOTHING"
   )
+
   // Keyset paging: everything strictly after where the last page ended.
   const select = db.prepare(`
     SELECT id, todo_id AS todoId, change, title, actor AS "by", at, rowid AS seq
@@ -31,24 +35,49 @@ export const historyStoreOver = (db: Cloudflare.D1.QueryDatabaseClient): History
     ORDER BY at DESC, rowid DESC
     LIMIT ?4
   `)
+
   return {
     save: (entries, list = home) =>
-      entries.length === 0 ? Effect.void : db.batch(entries.map((entry) =>
-        insert.bind(list, entry.id, entry.todoId, entry.change, entry.title, entry.by, DateTime.toEpochMillis(entry.at))
-      )).pipe(Effect.asVoid),
+      entries.length === 0
+        ? Effect.void
+        : db
+            .batch(
+              entries.map((entry) =>
+                insert.bind(
+                  list,
+                  entry.id,
+                  entry.todoId,
+                  entry.change,
+                  entry.title,
+                  entry.by,
+                  DateTime.toEpochMillis(entry.at)
+                )
+              )
+            )
+            .pipe(Effect.asVoid),
     page: ({ after, take }, list = home) => {
       const start = startOf(after, list)
-      return select.bind(list, start.at, start.seq, take + 1).all().pipe(
-        Effect.flatMap(({ results }) => Effect.orDie(decodeRows(results))),
-        Effect.map((rows) => pageFrom(rows.map(({ seq, ...entry }) => ({ entry, seq })), take, list))
-      )
+
+      return select
+        .bind(list, start.at, start.seq, take + 1)
+        .all()
+        .pipe(
+          Effect.flatMap(({ results }) => Effect.orDie(decodeRows(results))),
+          Effect.map((rows) =>
+            pageFrom(
+              rows.map(({ seq, ...entry }) => ({ entry, seq })),
+              take,
+              list
+            )
+          )
+        )
     }
   }
 }
 
 export const HistoryStoreD1 = Layer.effect(
   HistoryStore,
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     return historyStoreOver(yield* Cloudflare.D1.QueryDatabase(yield* HistoryDatabase))
   })
 )

@@ -10,11 +10,19 @@ import { Title } from "./Title.ts"
 import { TodoId } from "./Todo.id.ts"
 import { TodoNotFound } from "./TodoNotFound.rejection.ts"
 
-export class TodoRemoved extends Domain.Event("TodoRemoved", { list: Schema.optionalKey(ListId), title: Title, by: Actor }) {}
+export class TodoRemoved extends Domain.Event("TodoRemoved", {
+  list: Schema.optionalKey(ListId),
+  title: Title,
+  by: Actor
+}) {}
 
-export class RemoveTodo extends Domain.Command("RemoveTodo", {
-  input: { list: Schema.optionalKey(ListId), id: TodoId },
-  events: [TodoRemoved],
-  rejects: [NotListMember, ListChanged, TodoNotFound, NotYours, AlreadyOffered],
-  middleware: [Session, ListAccess]
-}, { description: "Remove one of your todos for good." }) {}
+export class RemoveTodo extends Domain.Command(
+  "RemoveTodo",
+  {
+    input: { list: Schema.optionalKey(ListId), id: TodoId },
+    events: [TodoRemoved],
+    rejects: [NotListMember, ListChanged, TodoNotFound, NotYours, AlreadyOffered],
+    middleware: [Session, ListAccess]
+  },
+  { description: "Remove one of your todos for good." }
+) {}

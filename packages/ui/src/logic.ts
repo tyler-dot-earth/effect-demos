@@ -3,7 +3,16 @@ import { home, work, ListId, isMember, ListChanged, NotListMember } from "@todos
 // does. No DOM and no terminal in here. Each UI only adds a view.
 import { Cause, DateTime, Effect, Match, Option, Schedule, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Route, Router, Subscription, UiSchema, Validation } from "effect/ui"
+import {
+  Command,
+  Component,
+  Head,
+  Route,
+  Router,
+  Subscription,
+  UiSchema,
+  Validation
+} from "effect/ui"
 import { Actor, ActorFromInput } from "@todos/domain/Actor.ts"
 import { TodoIdTaken } from "@todos/domain/AddTodo.command.ts"
 import { AlreadyOffered } from "@todos/domain/AlreadyOffered.rejection.ts"
@@ -16,7 +25,7 @@ import { maxTitle, Title, TitleFromInput } from "@todos/domain/Title.ts"
 import { TodoId } from "@todos/domain/Todo.id.ts"
 import { TodoNotFound } from "@todos/domain/TodoNotFound.rejection.ts"
 import { TodosApi } from "@todos/domain/Todos.api.ts"
-import { type TodoItem } from "@todos/domain/TodoList.view.ts"
+import type { TodoItem } from "@todos/domain/TodoList.view.ts"
 import { Presence } from "@todos/presence/client.ts"
 import { Surface, Watching } from "@todos/presence/rpcs.ts"
 import { TodosUi } from "./data.ts"
@@ -27,7 +36,8 @@ export class NoAnswer extends Schema.TaggedClass<NoAnswer>()("NoAnswer", {}) {}
 // What went wrong with the last change, kept as data: the domain's own
 // rejection, or no answer. The views put it in words.
 export const Problem = Schema.Union([
-  ListChanged, NotListMember,
+  ListChanged,
+  NotListMember,
   TodoIdTaken,
   TodoNotFound,
   NotYours,
@@ -38,6 +48,7 @@ export const Problem = Schema.Union([
   Unauthorized,
   NoAnswer
 ])
+
 export type Problem = typeof Problem.Type
 
 // Only unresolved Adds live here, in memory for this mounted session.
@@ -49,31 +60,47 @@ export const AddIntent = Schema.Struct({
     TodosUi.AddTodo.error
   ])
 })
+
 export type AddIntent = typeof AddIntent.Type
 
 export const addStatus = ({ state }: AddIntent): string => {
   switch (state._tag) {
-    case "Sending": return state.commandId === null ? "adding…" : "retrying add…"
-    case "Unknown": return "no answer: this add may already be saved"
-    case "TimedOut": return "saved; the list was slow to catch up"
-    case "Rejected": return explainProblem(state.rejection)
-    case "Denied": return explainProblem(state.error)
+    case "Sending":
+      return state.commandId === null ? "adding…" : "retrying add…"
+    case "Unknown":
+      return "no answer: this add may already be saved"
+    case "TimedOut":
+      return "saved; the list was slow to catch up"
+    case "Rejected":
+      return explainProblem(state.rejection)
+    case "Denied":
+      return explainProblem(state.error)
   }
 }
 
 // One path with typed tab search. Browser URLs and terminal memory use the
 // same routes. Missing or invalid tab values safely select Todos.
 export const AppRoute = Route.union({
-  Todos: Route.make("/", { search: { tab: Schema.optional(Schema.Literal("history")), list: Schema.optional(Schema.Literal("work")) } }),
+  Todos: Route.make("/", {
+    search: {
+      tab: Schema.optional(Schema.Literal("history")),
+      list: Schema.optional(Schema.Literal("work"))
+    }
+  }),
   NotFound: Route.make("/*")
 })
+
 export type AppRoute = typeof AppRoute.Type
-export const listOn = (route: AppRoute): ListId => route._tag === "Todos" && route.search.list === "work" ? work : home
-export const listInput = (list: ListId) => list === home ? {} : { list }
+
+export const listOn = (route: AppRoute): ListId =>
+  route._tag === "Todos" && route.search.list === "work" ? work : home
+
+export const listInput = (list: ListId) => (list === home ? {} : { list })
 const AppNavigation = Router.navigable(AppRoute)
 
 // The pages you can pick, in the order they're offered.
 export const Page = Schema.Literals(["Todos", "History"])
+
 export type Page = typeof Page.Type
 
 // Named for what the user wants, not the gesture: RequestedToggle is a click in
@@ -137,14 +164,17 @@ const problemOf = (failure: WriteFailure): Problem =>
 // A successful write needs no refetch: the change comes back on the live view.
 const outcome = (list: ListId) => ({
   onSuccess: () => TodoMessage.SucceededWrite({ list }),
-  onFailure: (failure: WriteFailure) => TodoMessage.FailedWrite({ list, problem: problemOf(failure) })
+  onFailure: (failure: WriteFailure) =>
+    TodoMessage.FailedWrite({ list, problem: problemOf(failure) })
 })
 
 const sendAdd = (input: AddIntent["input"], commandId?: string) =>
-  TodosUi.AddTodo.make({ input, ...(commandId === undefined ? {} : { commandId }) }).pipe(Command.match({
-    onSuccess: () => TodoMessage.SucceededAdd({ id: input.id }),
-    onFailure: (failure) => TodoMessage.FailedAdd({ id: input.id, failure })
-  }))
+  TodosUi.AddTodo.make({ input, ...(commandId === undefined ? {} : { commandId }) }).pipe(
+    Command.match({
+      onSuccess: () => TodoMessage.SucceededAdd({ id: input.id }),
+      onFailure: (failure) => TodoMessage.FailedAdd({ id: input.id, failure })
+    })
+  )
 
 // The add form, checked with the domain's own Title. Errors show once you try
 // to add, and clear as you fix them.
@@ -152,13 +182,13 @@ export const AddForm = Validation.make({
   title: {
     required: "give it a title",
     rules: [
-      Validation.Rule.fromSchema(
-        TitleFromInput,
-        (value) => value.trim() === "" ? "give it a title" : `keep it to ${maxTitle} characters`
+      Validation.Rule.fromSchema(TitleFromInput, (value) =>
+        value.trim() === "" ? "give it a title" : `keep it to ${maxTitle} characters`
       )
     ]
   }
 })
+
 export const emptyForm = AddForm.init({ title: "" })
 
 // A form after trying to add a title one character too long. For the cases.
@@ -176,8 +206,14 @@ export const offeredToMe = (todo: TodoItem, me: Actor) => todo.offeredTo === me
 export const describeOwner = (todo: TodoItem, me: Actor) =>
   [
     todo.owner === me ? null : `${todo.owner}'s`,
-    todo.offeredTo === null ? null : todo.offeredTo === me ? "offered to you" : `offered to ${todo.offeredTo}`
-  ].filter((part) => part !== null).join(" · ")
+    todo.offeredTo === null
+      ? null
+      : todo.offeredTo === me
+        ? "offered to you"
+        : `offered to ${todo.offeredTo}`
+  ]
+    .filter((part) => part !== null)
+    .join(" · ")
 
 // "sam ticked off buy milk". A clear has nobody behind it.
 export const describeEntry = (entry: HistoryEntry) =>
@@ -188,7 +224,9 @@ export const describeEntry = (entry: HistoryEntry) =>
 // A live view that fails stays failed, so while it's down, keep asking again.
 const reconnect = Subscription.make(
   "reconnect",
-  Stream.fromEffectDrain(TodosUi.TodoList.invalidate().pipe(Effect.delay("2 seconds"), Effect.forever))
+  Stream.fromEffectDrain(
+    TodosUi.TodoList.invalidate().pipe(Effect.delay("2 seconds"), Effect.forever)
+  )
 )
 
 // Every count the server pushes becomes a message.
@@ -196,18 +234,22 @@ const presence = Subscription.make(
   "presence",
   Stream.unwrap(
     Effect.map(Presence, ({ watching }) =>
-      Stream.map(watching, (watching) => TodoMessage.ChangedWatching({ watching })))
+      Stream.map(watching, (watching) => TodoMessage.ChangedWatching({ watching }))
+    )
   )
 )
 
-export const TodoEvent = UiSchema.TaggedEnum({ Added: { id: TodoId, title: Title, list: Schema.optionalKey(ListId) } })
+export const TodoEvent = UiSchema.TaggedEnum({
+  Added: { id: TodoId, title: Title, list: Schema.optionalKey(ListId) }
+})
 
 const TodoAppDef = Component.define({
   name: "TodoApp",
   // Where it starts. Later moves come from the Router, as ChangedRoute.
   // Who's using it. The commands go out under this name.
   props: Schema.Struct({
-    route: AppRoute, me: Actor,
+    route: AppRoute,
+    me: Actor,
     drafts: Schema.optionalKey(Schema.Boolean),
     actorLinks: Schema.optionalKey(Schema.Boolean),
     // An embedded screen uses its page's title. The terminal keeps the default.
@@ -217,7 +259,9 @@ const TodoAppDef = Component.define({
     route: AppRoute,
     me: Actor,
     // The todo being handed on, and who to, while you type the name.
-    offering: Schema.NullOr(Schema.Struct({ id: TodoId, to: Schema.String, list: Schema.optionalKey(ListId) })),
+    offering: Schema.NullOr(
+      Schema.Struct({ id: TodoId, to: Schema.String, list: Schema.optionalKey(ListId) })
+    ),
     form: AddForm.State,
     adds: Schema.Array(AddIntent),
     error: Schema.NullOr(Problem),
@@ -227,47 +271,87 @@ const TodoAppDef = Component.define({
   events: TodoEvent,
   queries: {
     // The TodoList view, kept up to date by the server for as long as it's shown.
-    todos: { query: TodosUi.TodoList, dropPrevious: true, args: ($) => ({ key: listOn($.model.route) }) }
+    todos: {
+      query: TodosUi.TodoList,
+      dropPrevious: true,
+      args: ($) => ({ key: listOn($.model.route) })
+    }
   }
 })
 
 // `update` is pure: it returns the next state, plus Commands as plain data for
 // the runtime to run. That's why it can be tested with no server and no screen.
 export const TodoLogic = TodoAppDef.logic({
-  init: ($) => ({ route: $.props.route, me: $.props.me, offering: null, form: emptyForm, adds: [], error: null, watching: null }),
+  init: ($) => ({
+    route: $.props.route,
+    me: $.props.me,
+    offering: null,
+    form: emptyForm,
+    adds: [],
+    error: null,
+    watching: null
+  }),
   update: {
     // Only asks the Router to move. The move comes back as ChangedRoute, the
     // same as a back button or a typed URL.
     ChosePage: ($, { page }) => {
-      if (page === pageOf($.model.route)) return $.model
+      if (page === pageOf($.model.route)) {
+        return $.model
+      }
+
       const tab = page === "History" ? "history" : undefined
-      return $.run(($.model.route._tag === "Todos"
-        ? Router.patchSearch(AppRoute, $.model.route, { tab }, { history: "push" })
-        : AppNavigation.Todos.push({ search: { tab } })).pipe(Command.asNoop))
+
+      return $.run(
+        ($.model.route._tag === "Todos"
+          ? Router.patchSearch(AppRoute, $.model.route, { tab }, { history: "push" })
+          : AppNavigation.Todos.push({ search: { tab } })
+        ).pipe(Command.asNoop)
+      )
     },
     ChoseList: ($, { list }) => {
-      if (list === listOn($.model.route)) return $.model
-      const search = { list: list === work ? "work" as const : undefined }
-      return $.run(($.model.route._tag === "Todos"
-        ? Router.patchSearch(AppRoute, $.model.route, search, { history: "push" })
-        : AppNavigation.Todos.push({ search })).pipe(Command.asNoop))
+      if (list === listOn($.model.route)) {
+        return $.model
+      }
+
+      const search = { list: list === work ? ("work" as const) : undefined }
+
+      return $.run(
+        ($.model.route._tag === "Todos"
+          ? Router.patchSearch(AppRoute, $.model.route, search, { history: "push" })
+          : AppNavigation.Todos.push({ search })
+        ).pipe(Command.asNoop)
+      )
     },
-    ChangedRoute: ($, { route }) => $.evolve({ route, ...(listOn(route) === listOn($.model.route) ? {} : { error: null }) }),
-    ChangedDraftIfCurrent: ($, { expected, value }) => $.model.form.values.title === expected
-      ? $.evolve({ form: AddForm.change($.model.form, "title", value) }) : $.model,
-    ChangedDraft: ($, { value }) => $.evolve({ form: AddForm.change($.model.form, "title", value) }),
+    ChangedRoute: ($, { route }) =>
+      $.evolve({ route, ...(listOn(route) === listOn($.model.route) ? {} : { error: null }) }),
+    ChangedDraftIfCurrent: ($, { expected, value }) =>
+      $.model.form.values.title === expected
+        ? $.evolve({ form: AddForm.change($.model.form, "title", value) })
+        : $.model,
+    ChangedDraft: ($, { value }) =>
+      $.evolve({ form: AddForm.change($.model.form, "title", value) }),
     // Read the draft as a Title, the same way the rule checked it. If it isn't
     // one, the form shows why and nothing is sent.
     RequestedAdd: ($, { id }) => {
-      if (!isMember(listOn($.model.route), $.model.me)) return $.evolve({ error: new NotListMember() })
-      if ($.model.adds.some((add) => add.input.id === id)) return $.evolve({})
+      if (!isMember(listOn($.model.route), $.model.me)) {
+        return $.evolve({ error: new NotListMember() })
+      }
+
+      if ($.model.adds.some((add) => add.input.id === id)) {
+        return $.evolve({})
+      }
+
       const form = AddForm.submit($.model.form)
+
       return Option.match(
-        Option.flatMap(AddForm.validate(form).value, ({ title }) => Schema.decodeOption(TitleFromInput)(title)),
+        Option.flatMap(AddForm.validate(form).value, ({ title }) =>
+          Schema.decodeOption(TitleFromInput)(title)
+        ),
         {
           onNone: () => $.evolve({ form }),
           onSome: (title) => {
             const input = { id, title, ...listInput(listOn($.model.route)) }
+
             return $.evolve({
               form: emptyForm,
               adds: (adds) => [...adds, { input, state: { _tag: "Sending", commandId: null } }]
@@ -278,45 +362,86 @@ export const TodoLogic = TodoAppDef.logic({
     },
     RequestedRetryAdd: ($, { id }) => {
       const add = $.model.adds.find((add) => add.input.id === id)
+
       // Ignore another retry until this attempt has answered.
-      if (add?.state._tag !== "Unknown") return $.evolve({})
+      if (add?.state._tag !== "Unknown") {
+        return $.evolve({})
+      }
+
       const commandId = add.state.commandId
+
       return $.evolve({
-        adds: (adds) => adds.map((a) => a.input.id === id
-          ? { ...a, state: { _tag: "Sending", commandId } } : a)
+        adds: (adds) =>
+          adds.map((a) => (a.input.id === id ? { ...a, state: { _tag: "Sending", commandId } } : a))
       }).run(sendAdd(add.input, commandId))
     },
     // A result touches only its own intent, never the current draft or another error.
     SucceededAdd: ($, { id }) => {
       const add = $.model.adds.find((add) => add.input.id === id)
-      if (add?.state._tag !== "Sending") return $.evolve({})
-      return $.evolve({ adds: (adds) => adds.filter((a) => a.input.id !== id) })
-        .emit(TodoEvent.Added(add.input))
+
+      if (add?.state._tag !== "Sending") {
+        return $.evolve({})
+      }
+
+      return $.evolve({ adds: (adds) => adds.filter((a) => a.input.id !== id) }).emit(
+        TodoEvent.Added(add.input)
+      )
     },
-    FailedAdd: ($, { id, failure }) => $.evolve({
-      adds: (adds) => adds.map((a) => a.input.id === id ? { ...a, state: failure } : a)
-    }),
+    FailedAdd: ($, { id, failure }) =>
+      $.evolve({
+        adds: (adds) => adds.map((a) => (a.input.id === id ? { ...a, state: failure } : a))
+      }),
     RequestedToggle: ($, { id, done }) =>
-      $.run(TodosUi.MarkTodo.make({ input: { id, done, ...listInput(listOn($.model.route)) } }).pipe(Command.match(outcome(listOn($.model.route))))),
-    RequestedMove: ($, { id, to }) => $.run(TodosUi.MoveTodo.make({ input: { id, to, ...listInput(listOn($.model.route)) } }).pipe(Command.match(outcome(listOn($.model.route))))),
-    RequestedRemove: ($, { id }) => $.run(TodosUi.RemoveTodo.make({ input: { id, ...listInput(listOn($.model.route)) } }).pipe(Command.match(outcome(listOn($.model.route))))),
-    StartedOffer: ($, { id }) => $.evolve({ offering: { id, to: "", ...listInput(listOn($.model.route)) } }),
-    ChangedOfferTo: ($, { value }) => $.evolve({ offering: (offering) => offering && { ...offering, to: value } }),
+      $.run(
+        TodosUi.MarkTodo.make({ input: { id, done, ...listInput(listOn($.model.route)) } }).pipe(
+          Command.match(outcome(listOn($.model.route)))
+        )
+      ),
+    RequestedMove: ($, { id, to }) =>
+      $.run(
+        TodosUi.MoveTodo.make({ input: { id, to, ...listInput(listOn($.model.route)) } }).pipe(
+          Command.match(outcome(listOn($.model.route)))
+        )
+      ),
+    RequestedRemove: ($, { id }) =>
+      $.run(
+        TodosUi.RemoveTodo.make({ input: { id, ...listInput(listOn($.model.route)) } }).pipe(
+          Command.match(outcome(listOn($.model.route)))
+        )
+      ),
+    StartedOffer: ($, { id }) =>
+      $.evolve({ offering: { id, to: "", ...listInput(listOn($.model.route)) } }),
+    ChangedOfferTo: ($, { value }) =>
+      $.evolve({ offering: (offering) => offering && { ...offering, to: value } }),
     CancelledOffer: ($) => $.evolve({ offering: null }),
     // Not a name the domain takes: nothing to send yet.
     RequestedOffer: ($) => {
       const offering = $.model.offering
+
       return Option.match(offering === null ? Option.none() : offerTo(offering.to), {
         onNone: () => $.evolve({}),
         onSome: (to) =>
-          $.evolve({ offering: null, error: null })
-            .run(TodosUi.OfferTodo.make({ input: { id: offering!.id, to, ...(offering!.list === undefined ? {} : { list: offering!.list }) } }).pipe(Command.match(outcome(offering!.list ?? home))))
+          $.evolve({ offering: null, error: null }).run(
+            TodosUi.OfferTodo.make({
+              input: {
+                id: offering!.id,
+                to,
+                ...(offering!.list === undefined ? {} : { list: offering!.list })
+              }
+            }).pipe(Command.match(outcome(offering!.list ?? home)))
+          )
       })
     },
     RequestedAnswer: ($, { id, accept }) =>
-      $.run(TodosUi.AnswerOffer.make({ input: { id, accept, ...listInput(listOn($.model.route)) } }).pipe(Command.match(outcome(listOn($.model.route))))),
-    SucceededWrite: ($, { list }) => list !== undefined && list !== listOn($.model.route) ? $.model : $.evolve({ error: null }),
-    FailedWrite: ($, { problem, list }) => list !== undefined && list !== listOn($.model.route) ? $.model : $.evolve({ error: problem }),
+      $.run(
+        TodosUi.AnswerOffer.make({
+          input: { id, accept, ...listInput(listOn($.model.route)) }
+        }).pipe(Command.match(outcome(listOn($.model.route))))
+      ),
+    SucceededWrite: ($, { list }) =>
+      list !== undefined && list !== listOn($.model.route) ? $.model : $.evolve({ error: null }),
+    FailedWrite: ($, { problem, list }) =>
+      list !== undefined && list !== listOn($.model.route) ? $.model : $.evolve({ error: problem }),
     ChangedWatching: ($, { watching }) => $.evolve({ watching })
   },
   // Subscriptions run only while they're listed, so `reconnect` stops once
@@ -335,25 +460,28 @@ export const TodoLogic = TodoAppDef.logic({
 //
 // The history is asked for, not pushed. This listens for "it changed" and asks
 // again, so changes made in other windows show up too.
-const historyChanges = (list: ListId) => Subscription.make(
-  "historyChanges:" + list,
-  Stream.unwrap(
-    Effect.map(TodosApi.Client, (client) =>
-      client.HistoryFeed.watch(list).pipe(
-        Stream.tap(() => TodosUi.RecentHistory.invalidate({ input: listInput(list) })),
-        // If the server goes away, keep trying until it's back.
-        Stream.catchTags({ NotListMember: () => Stream.empty, Unauthorized: () => Stream.empty }),
-        Stream.retry(Schedule.spaced("2 seconds")),
-        Stream.ignore,
-        Stream.drain
-      ))
+const historyChanges = (list: ListId) =>
+  Subscription.make(
+    "historyChanges:" + list,
+    Stream.unwrap(
+      Effect.map(TodosApi.Client, (client) =>
+        client.HistoryFeed.watch(list).pipe(
+          Stream.tap(() => TodosUi.RecentHistory.invalidate({ input: listInput(list) })),
+          // If the server goes away, keep trying until it's back.
+          Stream.catchTags({ NotListMember: () => Stream.empty, Unauthorized: () => Stream.empty }),
+          Stream.retry(Schedule.spaced("2 seconds")),
+          Stream.ignore,
+          Stream.drain
+        )
+      )
+    )
   )
-)
 
 export const HistoryMessage = UiSchema.TaggedEnum({
   RequestedOlder: {},
   RequestedRetry: {}
 })
+
 export type HistoryMessage = typeof HistoryMessage.Type
 
 // An infinite query: each "older" appends the next page to what's held.
@@ -363,66 +491,120 @@ const HistoryDef = Component.define({
   model: Schema.Null,
   message: HistoryMessage,
   queries: {
-    history: { query: TodosUi.RecentHistory, dropPrevious: true, args: ($) => ({ input: listInput($.props.list ?? home) }) }
+    history: {
+      query: TodosUi.RecentHistory,
+      dropPrevious: true,
+      args: ($) => ({ input: listInput($.props.list ?? home) })
+    }
   }
 })
 
 // The page a route shows. Anything unknown gets the todos.
-export const pageOf = (route: AppRoute): Page => route._tag === "Todos" && route.search.tab === "history" ? "History" : "Todos"
+export const pageOf = (route: AppRoute): Page =>
+  route._tag === "Todos" && route.search.tab === "history" ? "History" : "Todos"
 
 // Invalidate this read, retaining its pages; the notification stream is separate.
-export const RetryHistory = Command.make("RetryHistory", { args: { list: Schema.optionalKey(ListId) } }, ({ list = home }) =>
-  TodosUi.RecentHistory.invalidate({ input: listInput(list) }).pipe(Effect.as(Component.noop)))
+export const RetryHistory = Command.make(
+  "RetryHistory",
+  { args: { list: Schema.optionalKey(ListId) } },
+  ({ list = home }) =>
+    TodosUi.RecentHistory.invalidate({ input: listInput(list) }).pipe(Effect.as(Component.noop))
+)
 
 export const HistoryLogic = HistoryDef.logic({
   init: () => null,
   update: {
     RequestedOlder: ($) => $.loadMore("history"),
-    RequestedRetry: ($) => $.queries.history.waiting ? $.set(null) : $.run(RetryHistory.make(listInput($.props.list ?? home)))
+    RequestedRetry: ($) =>
+      $.queries.history.waiting
+        ? $.set(null)
+        : $.run(RetryHistory.make(listInput($.props.list ?? home)))
   },
   subscriptions: ($) => [historyChanges($.props.list ?? home)]
 })
 
-type Todos = AsyncResult.AsyncResult<{ readonly state: Option.Option<{ readonly todos: ReadonlyArray<TodoItem> }> }, unknown>
+type Todos = AsyncResult.AsyncResult<
+  { readonly state: Option.Option<{ readonly todos: ReadonlyArray<TodoItem> }> },
+  unknown
+>
 
-export const listReadProblem = (result: AsyncResult.AsyncResult<unknown, unknown>): Problem | null => {
-  if (!AsyncResult.isFailure(result)) return null
+export const listReadProblem = (
+  result: AsyncResult.AsyncResult<unknown, unknown>
+): Problem | null => {
+  if (!AsyncResult.isFailure(result)) {
+    return null
+  }
+
   const error = Option.getOrNull(Cause.findErrorOption(result.cause))
-  if (typeof error !== "object" || error === null || !("_tag" in error)) return null
-  const nested = error._tag === "Rejected" && "rejection" in error ? error.rejection
-    : error._tag === "Denied" && "error" in error ? error.error : null
+
+  if (typeof error !== "object" || error === null || !("_tag" in error)) {
+    return null
+  }
+
+  const nested =
+    error._tag === "Rejected" && "rejection" in error
+      ? error.rejection
+      : error._tag === "Denied" && "error" in error
+        ? error.error
+        : null
+
   return Schema.is(Problem)(nested) ? nested : null
 }
 
 // The rows to draw. Empty until the first answer, and for a list nobody has used.
 export const todosIn = (result: Todos): ReadonlyArray<TodoItem> =>
-  listReadProblem(result) !== null ? [] : AsyncResult.value(result).pipe(
-    Option.flatMap((snapshot) => snapshot.state),
-    Option.match({ onNone: () => [], onSome: (list) => list.todos })
-  )
+  listReadProblem(result) !== null
+    ? []
+    : AsyncResult.value(result).pipe(
+        Option.flatMap((snapshot) => snapshot.state),
+        Option.match({ onNone: () => [], onSome: (list) => list.todos })
+      )
 
-type HistoryPages = AsyncResult.AsyncResult<Component.InfiniteData<typeof TodosUi.RecentHistory>, unknown>
+type HistoryPages = AsyncResult.AsyncResult<
+  Component.InfiniteData<typeof TodosUi.RecentHistory>,
+  unknown
+>
 
 // Newest first, every page loaded so far. Empty until the first answer.
 export const historyIn = (result: HistoryPages): ReadonlyArray<HistoryEntry> =>
-  listReadProblem(result) !== null ? [] : Option.match(AsyncResult.value(result), { onNone: () => [], onSome: (data) => data.items })
+  listReadProblem(result) !== null
+    ? []
+    : Option.match(AsyncResult.value(result), { onNone: () => [], onSome: (data) => data.items })
 
 // Whether there's an older page, and whether it's on its way.
 export const olderIn = (result: HistoryPages): "none" | "more" | "loading" | "failed" => {
-  if (result.waiting || !AsyncResult.isSuccess(result)) return "none"
+  if (result.waiting || !AsyncResult.isSuccess(result)) {
+    return "none"
+  }
+
   const { more } = result.value
-  return more._tag === "Available" ? "more" : more._tag === "Loading" ? "loading" : more._tag === "Failed" ? "failed" : "none"
+
+  return more._tag === "Available"
+    ? "more"
+    : more._tag === "Loading"
+      ? "loading"
+      : more._tag === "Failed"
+        ? "failed"
+        : "none"
 }
 
 // Presentation is derived from the query, including its retained success.
 // A refresh failure must stay distinct even when the retained rows are empty.
 export const historyStatusIn = (result: HistoryPages) => {
-  if (listReadProblem(result) !== null) return "denied"
+  if (listReadProblem(result) !== null) {
+    return "denied"
+  }
+
   const value = AsyncResult.value(result)
+
   if (result.waiting || AsyncResult.isInitial(result)) {
     return Option.isSome(value) ? "refreshing" : "loading"
   }
-  if (AsyncResult.isFailure(result)) return Option.isSome(value) ? "stale" : "failed"
+
+  if (AsyncResult.isFailure(result)) {
+    return Option.isSome(value) ? "stale" : "failed"
+  }
+
   return historyIn(result).length === 0 ? "empty" : "ready"
 }
 

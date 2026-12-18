@@ -20,13 +20,17 @@ const eventually = <A, E, R>(check: Effect.Effect<A, E, R>) =>
   )
 
 // A fresh, empty backend for every test, starting where the Router is.
-const start = OpenTuiPlay.make(TuiTodos.pipe(Component.provide(UiInMemory("terminal"))), propsAs(sam))
+const start = OpenTuiPlay.make(
+  TuiTodos.pipe(Component.provide(UiInMemory("terminal"))),
+  propsAs(sam)
+)
+
 const host = () => Layer.mergeAll(TestHost.layer(), Router.memory({ routes: AppRoute }))
 
 describe("terminal view", () => {
   // `it.live`: real time, since `eventually` waits between tries.
   it.live("adds, ticks off, and deletes a todo from the keyboard", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const play = yield* start
       yield* eventually(play.expect(titled("· live · 1 terminal")).toExist())
 
@@ -42,10 +46,11 @@ describe("terminal view", () => {
 
       yield* play.pressKey("d")
       yield* eventually(play.expect(listShowing("buy milk")).toHaveCount(0))
-    }).pipe(Effect.scoped, Effect.provide(host())))
+    }).pipe(Effect.scoped, Effect.provide(host()))
+  )
 
   it.live("shows the history on ctrl+r", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const play = yield* start
       yield* play.type("buy milk")
       yield* play.fire(input, "enter", { value: "buy milk" })
@@ -56,11 +61,13 @@ describe("terminal view", () => {
 
       yield* play.pressKey("r", { ctrl: true })
       yield* eventually(play.expect(listShowing("○ buy milk")).toExist())
-    }).pipe(Effect.scoped, Effect.provide(host())))
+    }).pipe(Effect.scoped, Effect.provide(host()))
+  )
 
   it.live("keeps a row selected after deleting the bottom one", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const play = yield* start
+
       for (const title of ["first", "second"]) {
         yield* play.type(title)
         yield* play.fire(input, "enter", { value: title })
@@ -74,24 +81,33 @@ describe("terminal view", () => {
 
       yield* play.pressKey("d")
       yield* eventually(play.expect(listShowing("first")).toHaveCount(0))
-    }).pipe(Effect.scoped, Effect.provide(host())))
+    }).pipe(Effect.scoped, Effect.provide(host()))
+  )
 })
 
-it.live("terminal access denial preserves the draft, stays final in History and Ctrl+L returns Home", () => Effect.gen(function*() {
-  const play = yield* OpenTuiPlay.make(TuiTodos.pipe(Component.provide(UiInMemory("terminal", guest))), propsAs(guest))
-  yield* play.type("keep this title")
-  yield* play.pressKey("l", { ctrl: true })
-  yield* eventually(play.expect(titled("Ctrl+L: Home")).toExist())
-  yield* play.fire(input, "enter", { value: "keep this title" })
-  yield* play.expect(input).toHaveValue("keep this title")
-  yield* play.expect(listShowing("keep this title")).toHaveCount(0)
-  yield* play.pressKey("r", { ctrl: true })
-  yield* eventually(play.expect(listShowing("history access denied")).toExist())
-  yield* play.expect(listShowing("try again")).toHaveCount(0)
-  yield* play.pressKey("l", { ctrl: true })
-  yield* eventually(play.expect(listShowing("nothing yet")).toExist())
-  yield* play.pressKey("r", { ctrl: true })
-  yield* play.expect(input).toHaveValue("keep this title")
-  yield* play.fire(input, "enter", { value: "keep this title" })
-  yield* eventually(play.expect(listShowing("○ keep this title")).toExist())
-}).pipe(Effect.scoped, Effect.provide(host())))
+it.live(
+  "terminal access denial preserves the draft, stays final in History and Ctrl+L returns Home",
+  () =>
+    Effect.gen(function* () {
+      const play = yield* OpenTuiPlay.make(
+        TuiTodos.pipe(Component.provide(UiInMemory("terminal", guest))),
+        propsAs(guest)
+      )
+
+      yield* play.type("keep this title")
+      yield* play.pressKey("l", { ctrl: true })
+      yield* eventually(play.expect(titled("Ctrl+L: Home")).toExist())
+      yield* play.fire(input, "enter", { value: "keep this title" })
+      yield* play.expect(input).toHaveValue("keep this title")
+      yield* play.expect(listShowing("keep this title")).toHaveCount(0)
+      yield* play.pressKey("r", { ctrl: true })
+      yield* eventually(play.expect(listShowing("history access denied")).toExist())
+      yield* play.expect(listShowing("try again")).toHaveCount(0)
+      yield* play.pressKey("l", { ctrl: true })
+      yield* eventually(play.expect(listShowing("nothing yet")).toExist())
+      yield* play.pressKey("r", { ctrl: true })
+      yield* play.expect(input).toHaveValue("keep this title")
+      yield* play.fire(input, "enter", { value: "keep this title" })
+      yield* eventually(play.expect(listShowing("○ keep this title")).toExist())
+    }).pipe(Effect.scoped, Effect.provide(host()))
+)

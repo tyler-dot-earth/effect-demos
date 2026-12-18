@@ -26,21 +26,30 @@ it.effect.prop(
     watching: Schema.NullOr(Watching)
   },
   ({ page, todos, history, draft, error, watching }) =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       // Ids are unique in the real list, so make them unique here too.
       const rows = Arr.dedupeWith(todos, (a, b) => a.id === b.id)
       const changes = Arr.dedupeWith(history, (a, b) => a.id === b.id)
       const route = AppRoute.Todos({ search: { tab: page === "History" ? "history" : undefined } })
+
       const one = Case.make(WebTodosView, {
         random: {
           props: { route, me: sam },
           model: screen({ route, form: AddForm.init({ title: draft }), error, watching }),
-          layer: Layer.merge(fakeServer({ todos: showing(...rows), history: changes }), routerAt(route))
+          layer: Layer.merge(
+            fakeServer({ todos: showing(...rows), history: changes }),
+            routerAt(route)
+          )
         }
       }).random
+
       const play = yield* HtmlPlay.fromCase(one)
-      yield* play.expect(HtmlLocator.role("listitem")).toHaveCount(page === "Todos" ? rows.length : changes.length)
-      yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(page === "Todos" ? rows.length : 0)
+      yield* play
+        .expect(HtmlLocator.role("listitem"))
+        .toHaveCount(page === "Todos" ? rows.length : changes.length)
+      yield* play
+        .expect(HtmlLocator.role("checkbox"))
+        .toHaveCount(page === "Todos" ? rows.length : 0)
     }).pipe(Effect.scoped, Effect.provide(TestHost.layer())),
   { arbitrary: { runs: 40 } }
 )

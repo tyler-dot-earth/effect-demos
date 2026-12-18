@@ -25,7 +25,7 @@ const MarkFailure = Data.taggedEnum<typeof TodosUi.MarkTodo.error.Type>()
 
 describe("web scenes", () => {
   it.effect("submitting sends the todo and empties the box", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const scene = yield* HtmlScene.make(WebTodosView, { route: AppRoute.Todos(), me: sam })
       scene
         .loaded("todos", listOf())
@@ -33,13 +33,19 @@ describe("web scenes", () => {
         .type(draft, "  buy milk ")
         .childEmit(Form, submitted)
         .expectHas(TodosUi.AddTodo)
-        .expect(draft).toHaveValue("")
-        .fail(TodosUi.AddTodo, AddFailure.Rejected({ commandId: "test", rejection: new TodoIdTaken() }))
-        .expect(alert).toHaveText("buy milk: that todo already exists")
-    }))
+        .expect(draft)
+        .toHaveValue("")
+        .fail(
+          TodosUi.AddTodo,
+          AddFailure.Rejected({ commandId: "test", rejection: new TodoIdTaken() })
+        )
+        .expect(alert)
+        .toHaveText("buy milk: that todo already exists")
+    })
+  )
 
   it.effect("a title the domain wouldn't take stays in the box, with the reason", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const scene = yield* HtmlScene.make(WebTodosView, { route: AppRoute.Todos(), me: sam })
       const long = "a".repeat(81)
       scene
@@ -47,29 +53,38 @@ describe("web scenes", () => {
         .expectMount(ObserveAutoClear({ todos: [], visible: true }))
         .type(draft, long)
         .childEmit(Form, submitted)
-        .expect(draft).toHaveValue(long)
-        .expect(alert).toHaveText("keep it to 80 characters")
+        .expect(draft)
+        .toHaveValue(long)
+        .expect(alert)
+        .toHaveText("keep it to 80 characters")
         .type(draft, "buy milk")
-        .expect(alert).toBeAbsent()
-    }))
+        .expect(alert)
+        .toBeAbsent()
+    })
+  )
 
   it.effect("ticking a todo someone else deleted says why it didn't work", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const scene = yield* HtmlScene.make(WebTodosView, { route: AppRoute.Todos(), me: sam })
       scene
         .loaded("todos", listOf(milk))
         .expectMount(ObserveAutoClear({ todos: [{ id: milk.id, done: false }], visible: true }))
         .childEmit(Checkbox, milk.id, CheckboxEvents.Toggled({ checked: true }))
         .expectHas(TodosUi.MarkTodo)
-        .fail(TodosUi.MarkTodo, MarkFailure.Rejected({ commandId: "test", rejection: new TodoNotFound() }))
-        .expect(alert).toHaveText("that todo is already gone")
-    }))
+        .fail(
+          TodosUi.MarkTodo,
+          MarkFailure.Rejected({ commandId: "test", rejection: new TodoNotFound() })
+        )
+        .expect(alert)
+        .toHaveText("that todo is already gone")
+    })
+  )
 
   // The tabs are the kit's, a child a scene doesn't run, so this is what they
   // say when someone picks one. The tab only asks the Router to move. The page changes when the Router
   // says it moved (see test/ui.test.ts), the same as for the back button.
   it.effect("the history tab asks the Router for the history page", () =>
-    Effect.gen(function*() {
+    Effect.gen(function* () {
       const scene = yield* HtmlScene.make(WebTodosView, { route: AppRoute.Todos(), me: sam })
       scene
         .loaded("todos", listOf(milk))
@@ -77,5 +92,6 @@ describe("web scenes", () => {
         .childEmit(Tabs, TabsEvents.Selected({ value: "History", activationDirection: "right" }))
         .expectHas(Router.PatchSearch)
         .resolve(Router.PatchSearch, "navigated")
-    }))
+    })
+  )
 })

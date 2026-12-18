@@ -4,11 +4,13 @@ import { ClientInMemory, sam } from "@todos/domain/testing.ts"
 import type { Actor } from "@todos/domain/Actor.ts"
 import { Presence, PresenceClient } from "@todos/presence/client.ts"
 import { PresenceHandlers } from "@todos/presence/handlers.ts"
-import { PresenceRpcs, type Surface } from "@todos/presence/rpcs.ts"
+import { PresenceRpcs } from "@todos/presence/rpcs.ts"
+import type { Surface } from "@todos/presence/rpcs.ts"
 import { Layer } from "effect"
 import { RpcTest } from "effect/rpc"
 
 export { sam }
+
 export { propsAs } from "../src/fake-server.ts"
 
 const PresenceInMemory = (surface: Surface) =>

@@ -8,8 +8,17 @@ import { Title } from "./Title.ts"
 
 export class NotifierDown extends Schema.TaggedError<NotifierDown>()("NotifierDown", {}) {}
 
-export const OfferedNotice = Schema.Struct({ deliveryKey: Schema.NonEmptyString, to: Actor, from: Actor, title: Title })
+export const OfferedNotice = Schema.Struct({
+  deliveryKey: Schema.NonEmptyString,
+  to: Actor,
+  from: Actor,
+  title: Title
+})
 
-export class Notifier extends Domain.ExternalSystem("Notifier", {
-  offered: { args: OfferedNotice.fields, error: NotifierDown }
-}, { description: "Tells someone about a todo offered to them." }) {}
+export class Notifier extends Domain.ExternalSystem(
+  "Notifier",
+  {
+    offered: { args: OfferedNotice.fields, error: NotifierDown }
+  },
+  { description: "Tells someone about a todo offered to them." }
+) {}

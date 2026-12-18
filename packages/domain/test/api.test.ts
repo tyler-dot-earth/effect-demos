@@ -22,7 +22,7 @@ const milk = TodoId.make("milk")
 const clientAs = (me: typeof sam) => TodosApi.clientInProcess.pipe(Effect.provide(sendAs(me)))
 
 it.live("a refused command fails with the reason", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const todos = yield* clientAs(sam)
 
     const missing = yield* todos.MarkTodo({ id: milk, done: true }).pipe(Effect.flip)
@@ -36,7 +36,8 @@ it.live("a refused command fails with the reason", () =>
     const alexs = yield* clientAs(alex)
     const notYours = yield* alexs.MarkTodo({ id: milk, done: true }).pipe(Effect.flip)
     assert.instanceOf(notYours, NotYours)
-  }).pipe(Effect.scoped, Effect.provide(TodosInMemory)))
+  }).pipe(Effect.scoped, Effect.provide(TodosInMemory))
+)
 
 // No name, no changes: the Session middleware turns the request away.
 const anonymous = TodosApi.clientInProcess.pipe(
@@ -44,11 +45,12 @@ const anonymous = TodosApi.clientInProcess.pipe(
 )
 
 it.live("a change with nobody's name on it is turned away", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const todos = yield* anonymous
     const refused = yield* todos.AddTodo({ id: milk, title: "buy milk" }).pipe(Effect.flip)
     assert.instanceOf(refused, Unauthorized)
-  }).pipe(Effect.scoped, Effect.provide(TodosInMemory)))
+  }).pipe(Effect.scoped, Effect.provide(TodosInMemory))
+)
 
 // A test server on a random port, serving what the Worker serves at /api.
 const Served = Layer.unwrap(Effect.map(TodosApi, (api) => HttpServer.serve()(api.fetch))).pipe(
@@ -57,19 +59,27 @@ const Served = Layer.unwrap(Effect.map(TodosApi, (api) => HttpServer.serve()(api
 )
 
 // The test server's HttpClient already points at it, hence no URL.
-const OverHttp = Domain.protocolHttp("").pipe(Layer.provideMerge(Served), Layer.provideMerge(sendAs(sam)))
+const OverHttp = Domain.protocolHttp("").pipe(
+  Layer.provideMerge(Served),
+  Layer.provideMerge(sendAs(sam))
+)
 
-it.live("someone watching the list sees a change as it happens, over HTTP", () =>
-  Effect.gen(function*() {
-    const todos = yield* TodosApi.client
+it.live(
+  "someone watching the list sees a change as it happens, over HTTP",
+  () =>
+    Effect.gen(function* () {
+      const todos = yield* TodosApi.client
 
-    const seen = yield* todos.TodoList.watch(allTodos).pipe(
-      Stream.map(({ state }) => state?.todos.map((todo) => todo.title) ?? []),
-      Stream.takeUntil((titles) => titles.length > 0),
-      Stream.runCollect,
-      Effect.forkChild
-    )
-    yield* todos.AddTodo({ id: milk, title: "buy milk" })
+      const seen = yield* todos.TodoList.watch(allTodos).pipe(
+        Stream.map(({ state }) => state?.todos.map((todo) => todo.title) ?? []),
+        Stream.takeUntil((titles) => titles.length > 0),
+        Stream.runCollect,
+        Effect.forkChild
+      )
 
-    assert.deepStrictEqual((yield* Fiber.join(seen)).at(-1), ["buy milk"])
-  }).pipe(Effect.scoped, Effect.provide(OverHttp)), 20_000)
+      yield* todos.AddTodo({ id: milk, title: "buy milk" })
+
+      assert.deepStrictEqual((yield* Fiber.join(seen)).at(-1), ["buy milk"])
+    }).pipe(Effect.scoped, Effect.provide(OverHttp)),
+  20_000
+)

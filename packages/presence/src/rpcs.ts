@@ -4,9 +4,11 @@ import { Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 
 export const Surface = Schema.Literals(["web", "terminal"])
+
 export type Surface = typeof Surface.Type
 
 export const Watching = Schema.Struct({ web: Schema.Int, terminal: Schema.Int })
+
 export interface Watching extends Schema.Schema.Type<typeof Watching> {}
 
 export class PresenceRpcs extends RpcGroup.make(

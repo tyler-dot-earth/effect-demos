@@ -7,7 +7,10 @@ import { BrowserRouting } from "./browser-routing.ts"
 
 const container = document.getElementById("app")
 const state = document.getElementById("state")
-if (container === null || state?.textContent == null) throw new Error("Missing prerendered app state")
+
+if (container === null || state?.textContent == null) {
+  throw new Error("Missing prerendered app state")
+}
 
 HtmlHydrate.hydrate(WebApplication, {}, container, JSON.parse(state.textContent)).pipe(
   Layer.provide(BrowserRouting),

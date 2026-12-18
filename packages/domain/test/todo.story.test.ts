@@ -36,15 +36,21 @@ it.effect("adding and ticking off a todo shows up in the list", () =>
     Story.view(TodoList, allTodos, {
       todos: [{ id: milk.id, title: "buy milk", done: true, owner: sam, offeredTo: null }]
     })
-  ))
+  )
+)
 
 it.effect("ticking a ticked todo records nothing", () =>
   story(
-    Story.given(milk, added, new TodoMarked({ list: home, done: true, title: "buy milk", by: sam })),
+    Story.given(
+      milk,
+      added,
+      new TodoMarked({ list: home, done: true, title: "buy milk", by: sam })
+    ),
     asSam,
     Story.when(new MarkTodo({ id: milk.id, done: true })),
     Story.then(milk)
-  ))
+  )
+)
 
 it.effect("an id can only be used once", () =>
   story(
@@ -52,7 +58,8 @@ it.effect("an id can only be used once", () =>
     asAlex,
     Story.when(new AddTodo({ id: milk.id, title: "buy oat milk" })),
     Story.rejected(new TodoIdTaken())
-  ))
+  )
+)
 
 it.effect("only its owner can tick a todo off or remove it", () =>
   story(
@@ -63,7 +70,8 @@ it.effect("only its owner can tick a todo off or remove it", () =>
     Story.when(new RemoveTodo({ id: milk.id })),
     Story.rejected(new NotYours()),
     Story.then(milk)
-  ))
+  )
+)
 
 it.effect("a removed todo leaves the list and can't be touched again", () =>
   story(
@@ -77,7 +85,8 @@ it.effect("a removed todo leaves the list and can't be touched again", () =>
     }),
     Story.when(new MarkTodo({ id: milk.id, done: true })),
     Story.rejected(new TodoNotFound())
-  ))
+  )
+)
 
 it.effect("every change lands in the history with who made it, newest first", () =>
   story(
@@ -89,12 +98,13 @@ it.effect("every change lands in the history with who made it, newest first", ()
     Story.when(new RemoveTodo({ id: milk.id })),
     Story.then(milk, new TodoRemoved({ list: home, title: "buy milk", by: sam })),
     Story.query(RecentHistory, {}, (history) =>
-      assert.deepStrictEqual(history.entries.map((entry) => `${entry.by} ${entry.change}: ${entry.title}`), [
-        "sam removed: buy milk",
-        "sam ticked off: buy milk",
-        "sam added: buy milk"
-      ]))
-  ))
+      assert.deepStrictEqual(
+        history.entries.map((entry) => `${entry.by} ${entry.change}: ${entry.title}`),
+        ["sam removed: buy milk", "sam ticked off: buy milk", "sam added: buy milk"]
+      )
+    )
+  )
+)
 
 // A story has its own clock, so these don't really wait.
 const tick = [
@@ -102,6 +112,7 @@ const tick = [
   Story.when(new MarkTodo({ id: milk.id, done: true })),
   Story.then(milk, new TodoMarked({ list: home, done: true, title: "buy milk", by: sam }))
 ] as const
+
 const untick = [
   asSam,
   Story.when(new MarkTodo({ id: milk.id, done: false })),
@@ -117,7 +128,8 @@ it.effect("a ticked todo clears itself after 10 seconds", () =>
     Story.advance("1 second"),
     Story.then(milk, new TodoCleared({ list: home, title: "buy milk" })),
     Story.view(TodoList, allTodos, { todos: [] })
-  ))
+  )
+)
 
 it.effect("unticking in time keeps it", () =>
   story(
@@ -130,7 +142,8 @@ it.effect("unticking in time keeps it", () =>
     Story.view(TodoList, allTodos, {
       todos: [{ id: milk.id, title: "buy milk", done: false, owner: sam, offeredTo: null }]
     })
-  ))
+  )
+)
 
 it.effect("ticking again starts a fresh 10 seconds", () =>
   story(
@@ -144,4 +157,5 @@ it.effect("ticking again starts a fresh 10 seconds", () =>
     Story.then(milk),
     Story.advance("4 seconds"),
     Story.then(milk, new TodoCleared({ list: home, title: "buy milk" }))
-  ))
+  )
+)

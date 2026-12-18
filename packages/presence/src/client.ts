@@ -3,7 +3,8 @@
 import * as RpcWebSocketClient from "@alchemy.run/cloudflare/Workers/RpcWebSocketClient"
 import { Context, Effect, Layer, Schedule, Stream } from "effect"
 import type { RpcClient, RpcClientError } from "effect/rpc"
-import { PresenceRpcs, type Surface, type Watching } from "./rpcs.ts"
+import { PresenceRpcs } from "./rpcs.ts"
+import type { Surface, Watching } from "./rpcs.ts"
 
 // A typed client, generated from the group: `client.Join({ surface })`.
 export class PresenceClient extends Context.Service<

@@ -10,9 +10,13 @@ export const expectLesson = (root: ParentNode, lesson: Lesson) => {
   details.open = true
   assert.include(details.textContent, lesson.lead)
   assert.strictEqual(details.querySelectorAll(".learning-steps > li").length, lesson.steps.length)
-  const expected = [lesson.primary, ...lesson.steps.flatMap(step => step.links)]
+  const expected = [lesson.primary, ...lesson.steps.flatMap((step) => step.links)]
   const links = Array.from(details.querySelectorAll<HTMLAnchorElement>("a"))
-  assert.deepStrictEqual(links.map(link => link.getAttribute("href")), expected.map(link => link.href))
+  assert.deepStrictEqual(
+    links.map((link) => link.getAttribute("href")),
+    expected.map((link) => link.href)
+  )
+
   for (const link of links) {
     assert.strictEqual(link.target, "_blank")
     assert.isTrue(link.relList.contains("external"))
@@ -23,10 +27,16 @@ export const expectLesson = (root: ParentNode, lesson: Lesson) => {
     const event = new MouseEvent("click", { bubbles: true, cancelable: true })
     // Observe the app handler before preventing actual test-window navigation.
     let prevented: boolean | undefined
-    const observe = (e: Event) => { prevented = e.defaultPrevented; e.preventDefault() }
+
+    const observe = (e: Event) => {
+      prevented = e.defaultPrevented
+      e.preventDefault()
+    }
+
     document.addEventListener("click", observe, { once: true })
     link.dispatchEvent(event)
     assert.strictEqual(prevented, false)
   }
+
   details.open = false
 }

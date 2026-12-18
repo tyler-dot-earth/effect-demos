@@ -3,9 +3,12 @@
 import { Effect } from "effect"
 import { EventJournal, EventLog, EventLogEncryption } from "effect/eventlog"
 
-export const makeLocalJournal = Effect.gen(function*() {
+export const makeLocalJournal = Effect.gen(function* () {
   const identity = yield* EventLog.makeIdentity.pipe(Effect.provide(EventLogEncryption.layerSubtle))
+
   return { identity, journal: yield* EventJournal.makeMemory }
 })
-export const localJournalAvailable = () => typeof globalThis.crypto?.getRandomValues === "function" &&
+
+export const localJournalAvailable = () =>
+  typeof globalThis.crypto?.getRandomValues === "function" &&
   typeof globalThis.crypto?.subtle?.deriveKey === "function"

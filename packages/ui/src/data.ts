@@ -18,7 +18,9 @@ export const TodosUi = DomainEffectUI.make(TodosApi, {
         queries.TodoList.patch({ key: listOf(input) }, (snapshot) => ({
           ...snapshot,
           state: Option.map(snapshot.state, (list) => ({
-            todos: list.todos.map((todo) => todo.id === input.id ? { ...todo, done: input.done } : todo)
+            todos: list.todos.map((todo) =>
+              todo.id === input.id ? { ...todo, done: input.done } : todo
+            )
           }))
         }))
       ]

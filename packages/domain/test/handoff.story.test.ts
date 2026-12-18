@@ -41,35 +41,50 @@ const offered = [
   Story.saga(HandOff, first, { _tag: "Running" })
 ] as const
 
-const answer = (accept: boolean) => [
-  asAlex,
-  Story.when(new AnswerOffer({ id: milk.id, accept })),
-  Story.then(milk, new OfferAnswered({ list: home, handOff: first, title, by: alex, accept }))
-] as const
+const answer = (accept: boolean) =>
+  [
+    asAlex,
+    Story.when(new AnswerOffer({ id: milk.id, accept })),
+    Story.then(milk, new OfferAnswered({ list: home, handOff: first, title, by: alex, accept }))
+  ] as const
 
 it.effect("alex takes it: it's alex's now", () =>
   story(
     ...offered,
-    Story.view(TodoList, allTodos, { todos: [{ id: milk.id, title, done: false, owner: sam, offeredTo: alex }] }),
+    Story.view(TodoList, allTodos, {
+      todos: [{ id: milk.id, title, done: false, owner: sam, offeredTo: alex }]
+    }),
     ...answer(true),
     Story.then(milk, new TodoHandedOver({ list: home, title, from: sam, to: alex })),
     Story.saga(HandOff, first, { _tag: "Completed", result: undefined }),
-    Story.view(TodoList, allTodos, { todos: [{ id: milk.id, title, done: false, owner: alex, offeredTo: null }] }),
+    Story.view(TodoList, allTodos, {
+      todos: [{ id: milk.id, title, done: false, owner: alex, offeredTo: null }]
+    }),
     // Now only alex can tick it off.
     asSam,
     Story.when(new MarkTodo({ id: milk.id, done: true })),
     Story.rejected(new NotYours())
-  ))
+  )
+)
 
 it.effect("alex turns it down: it goes back to sam", () =>
   story(
     ...offered,
     ...answer(false),
     // The saga is refused, and its compensation puts the todo back.
-    Story.then(milk, new OfferWithdrawn({ list: home, title, owner: sam, to: alex, reason: "declined" })),
-    Story.saga(HandOff, first, { _tag: "Rejected", rejection: new TurnedDown({ reason: "declined" }) }),
-    Story.view(TodoList, allTodos, { todos: [{ id: milk.id, title, done: false, owner: sam, offeredTo: null }] })
-  ))
+    Story.then(
+      milk,
+      new OfferWithdrawn({ list: home, title, owner: sam, to: alex, reason: "declined" })
+    ),
+    Story.saga(HandOff, first, {
+      _tag: "Rejected",
+      rejection: new TurnedDown({ reason: "declined" })
+    }),
+    Story.view(TodoList, allTodos, {
+      todos: [{ id: milk.id, title, done: false, owner: sam, offeredTo: null }]
+    })
+  )
+)
 
 it.effect("nobody answers for a day: it goes back to sam", () =>
   story(
@@ -77,11 +92,21 @@ it.effect("nobody answers for a day: it goes back to sam", () =>
     Story.advance("23 hours"),
     Story.then(milk),
     Story.advance("1 hour"),
-    Story.then(milk, new OfferLapsed({ list: home, handOff: first, title }), new OfferWithdrawn({ list: home, title, owner: sam, to: alex, reason: "lapsed" })),
-    Story.saga(HandOff, first, { _tag: "Rejected", rejection: new TurnedDown({ reason: "lapsed" }) }),
+    Story.then(
+      milk,
+      new OfferLapsed({ list: home, handOff: first, title }),
+      new OfferWithdrawn({ list: home, title, owner: sam, to: alex, reason: "lapsed" })
+    ),
+    Story.saga(HandOff, first, {
+      _tag: "Rejected",
+      rejection: new TurnedDown({ reason: "lapsed" })
+    }),
     // Too late now.
-    asAlex, Story.when(new AnswerOffer({ id: milk.id, accept: true })), Story.rejected(new NoOfferForYou())
-  ))
+    asAlex,
+    Story.when(new AnswerOffer({ id: milk.id, accept: true })),
+    Story.rejected(new NoOfferForYou())
+  )
+)
 
 it.effect("alex can't be told: the offer stands anyway, on alex's list", () =>
   story(
@@ -96,7 +121,8 @@ it.effect("alex can't be told: the offer stands anyway, on alex's list", () =>
     ...answer(true),
     Story.then(milk, new TodoHandedOver({ list: home, title, from: sam, to: alex })),
     Story.saga(HandOff, first, { _tag: "Completed", result: undefined })
-  ))
+  )
+)
 
 it.effect("while it's on offer, nobody can change it", () =>
   story(
@@ -110,7 +136,8 @@ it.effect("while it's on offer, nobody can change it", () =>
     Story.when(new AnswerOffer({ id: milk.id, accept: true })),
     Story.rejected(new NoOfferForYou()),
     Story.then(milk)
-  ))
+  )
+)
 
 it.effect("you can't offer a todo to yourself, or one that's done", () =>
   story(
@@ -122,4 +149,5 @@ it.effect("you can't offer a todo to yourself, or one that's done", () =>
     Story.then(milk, new TodoMarked({ list: home, done: true, title, by: sam })),
     Story.when(new OfferTodo({ id: milk.id, to: alex })),
     Story.rejected(new AlreadyDone())
-  ))
+  )
+)

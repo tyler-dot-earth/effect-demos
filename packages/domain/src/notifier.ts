@@ -7,7 +7,9 @@ import { Notifier } from "./Notifier.external.ts"
 
 export const NotifierLog = Notifier.toLayer(
   Effect.sync(() => ({
-    offered: makeDemoReceiver(({ to, from, title }) => Effect.logInfo(`to ${to}: ${from} offered you "${title}"`))
+    offered: makeDemoReceiver(({ to, from, title }) =>
+      Effect.logInfo(`to ${to}: ${from} offered you "${title}"`)
+    )
   }))
 )
 

@@ -7,9 +7,17 @@ import { HandOffId } from "./HandOff.id.ts"
 import { Title } from "./Title.ts"
 import { TodoId } from "./Todo.id.ts"
 
-export class OfferLapsed extends Domain.Event("OfferLapsed", { list: Schema.optionalKey(ListId), handOff: HandOffId, title: Title }) {}
+export class OfferLapsed extends Domain.Event("OfferLapsed", {
+  list: Schema.optionalKey(ListId),
+  handOff: HandOffId,
+  title: Title
+}) {}
 
-export class ExpireOffer extends Domain.Command("ExpireOffer", {
-  input: { id: TodoId, handOff: HandOffId },
-  events: [OfferLapsed]
-}, { description: "Give up on an offer nobody answered." }) {}
+export class ExpireOffer extends Domain.Command(
+  "ExpireOffer",
+  {
+    input: { id: TodoId, handOff: HandOffId },
+    events: [OfferLapsed]
+  },
+  { description: "Give up on an offer nobody answered." }
+) {}

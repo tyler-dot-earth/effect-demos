@@ -10,17 +10,19 @@ import { TuiTodos } from "./tui.ts"
 
 // You're TODO_ACTOR, or your login name.
 // A TODO_ACTOR that isn't a name stops it here.
-const props = Effect.gen(function*() {
+const props = Effect.gen(function* () {
   return { ...(yield* Router.props(AppRoute)), me: yield* actorFromEnv }
 }).pipe(Effect.orDie)
 
 OpenTuiHost.run(TuiTodos, props).pipe(
-  Effect.provide(Layer.mergeAll(
-    // No address bar here: the page is kept in memory.
-    Router.memory({ routes: AppRoute }),
-    connectUiFromEnv("terminal"),
-    // Send the terminal log to pnpm devtools when running.
-    DevToolsHeadless.layer()
-  )),
+  Effect.provide(
+    Layer.mergeAll(
+      // No address bar here: the page is kept in memory.
+      Router.memory({ routes: AppRoute }),
+      connectUiFromEnv("terminal"),
+      // Send the terminal log to pnpm devtools when running.
+      DevToolsHeadless.layer()
+    )
+  ),
   NodeRuntime.runMain
 )

@@ -9,4 +9,12 @@ import { HandOffsLive } from "./HandOffs.policy.ts"
 import { HistoryLive } from "./History.projection.ts"
 import { RecentHistoryLive } from "./RecentHistory.query.ts"
 
-export const TodosHandlers = Layer.mergeAll(TodoListLive, HistoryFeedLive, AutoClearLive, HandOffsLive, HandOffLive, HistoryLive, RecentHistoryLive)
+export const TodosHandlers = Layer.mergeAll(
+  TodoListLive,
+  HistoryFeedLive,
+  AutoClearLive,
+  HandOffsLive,
+  HandOffLive,
+  HistoryLive,
+  RecentHistoryLive
+)

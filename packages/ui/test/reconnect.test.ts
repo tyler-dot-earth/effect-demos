@@ -15,11 +15,16 @@ import { WebTodosView } from "../src/web.ts"
 const offline = Locator.text("can't reach the server. retrying…")
 
 it.effect("asks again after 2 seconds, and recovers when the server is back", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     let asked = 0
     // Down the first time, back the second.
-    const todos = Stream.suspend(() => ++asked === 1 ? serverDown : showing(milk))
-    const play = yield* HtmlPlay.make(WebTodosView.pipe(Component.provide(fakeServer({ todos }))), propsAs(sam))
+    const todos = Stream.suspend(() => (++asked === 1 ? serverDown : showing(milk)))
+
+    const play = yield* HtmlPlay.make(
+      WebTodosView.pipe(Component.provide(fakeServer({ todos }))),
+      propsAs(sam)
+    )
+
     yield* play.expect(offline).toExist()
 
     yield* TestClock.adjust("1999 millis")
@@ -29,15 +34,18 @@ it.effect("asks again after 2 seconds, and recovers when the server is back", ()
     assert.strictEqual(asked, 2)
     yield* play.expect(offline).toHaveCount(0)
     yield* play.expect(HtmlLocator.role("checkbox")).toHaveCount(1)
-  }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })])))
+  }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })]))
+)
 
 it.effect("shows loading todos while presence has already connected", () =>
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const gate = yield* Deferred.make<ReturnType<typeof listOf>>()
+
     const backend = Layer.merge(
       fakeServer({ todos: Stream.concat(Stream.fromEffect(Deferred.await(gate)), Stream.never) }),
       Layer.succeed(Presence, { watching: Stream.succeed({ web: 1, terminal: 0 }) })
     )
+
     const play = yield* HtmlPlay.make(WebTodosView.pipe(Component.provide(backend)), propsAs(sam))
     yield* play.expect(Locator.text("watching now: 1 web")).toExist()
     yield* play.expect(Locator.text("loading todos…")).toExist()
@@ -45,4 +53,5 @@ it.effect("shows loading todos while presence has already connected", () =>
     yield* Deferred.succeed(gate, listOf(milk))
     yield* play.expect(HtmlLocator.role("checkbox", { name: "buy milk" })).toHaveCount(1)
     yield* play.expect(Locator.text("loading todos…")).toHaveCount(0)
-  }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })])))
+  }).pipe(Effect.scoped, Effect.provide([TestHost.layer(), Router.memory({ routes: AppRoute })]))
+)

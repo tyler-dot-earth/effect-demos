@@ -25,22 +25,29 @@ import { SessionLive } from "@todos/domain/session.ts"
 const TodosLive = Todos.layer(TodosHandlers).pipe(
   Layer.provide(Layer.merge(HistoryStoreD1, NotifierLog)),
   Layer.provideMerge(SessionLive),
-  Layer.provide(Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding))
+  Layer.provide(
+    Layer.mergeAll(DomainCloudflare.layerDurableObjects(), Cloudflare.D1.QueryDatabaseBinding)
+  )
 )
 
 export default class TodosWorker extends Cloudflare.Worker<TodosWorker>()(
   "TodosWorker",
   { main: import.meta.url, assets: "./public" },
-  Effect.gen(function*() {
+  Effect.gen(function* () {
     const api = yield* TodosApi
     const presence = yield* PresenceObject
     const plainHttp = yield* HttpRouter.toHttpEffect(HttpRoutes)
+
     return {
-      fetch: Effect.gen(function*() {
+      fetch: Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const { pathname } = new URL(request.url, "http://localhost")
+
         // Hand the WebSocket to the one object that keeps count.
-        if (pathname === "/presence") return yield* presence.fetch("lobby", request)
+        if (pathname === "/presence") {
+          return yield* presence.fetch("lobby", request)
+        }
+
         return yield* pathname === "/api" || pathname.startsWith("/api/") ? api.fetch : plainHttp
       })
     }

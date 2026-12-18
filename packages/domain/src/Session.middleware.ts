@@ -9,13 +9,17 @@ import { Option, Schema } from "effect"
 import type { Headers } from "effect/http"
 import { RpcMiddleware } from "effect/rpc"
 import { Actor } from "./Actor.ts"
-import { CurrentActor } from "./CurrentActor.context.ts"
+import type { CurrentActor } from "./CurrentActor.context.ts"
 
 export const actorHeader = "x-todo-actor"
 
-export class Unauthorized extends Schema.TaggedError<Unauthorized>()("Unauthorized", {}, {
-  httpApiStatus: 401
-}) {}
+export class Unauthorized extends Schema.TaggedError<Unauthorized>()(
+  "Unauthorized",
+  {},
+  {
+    httpApiStatus: 401
+  }
+) {}
 
 export class Session extends RpcMiddleware.Service<Session, { provides: CurrentActor }>()(
   "Todos/Session",
@@ -29,5 +33,6 @@ export const actorOf = (headers: Headers.Headers): Option.Option<Actor> =>
 
 // Legacy headerless reads are the guest actor. Writes still require Session.
 export class ReadSession extends RpcMiddleware.Service<ReadSession, { provides: CurrentActor }>()(
-  "Todos/ReadSession", { error: Unauthorized }
+  "Todos/ReadSession",
+  { error: Unauthorized }
 ) {}

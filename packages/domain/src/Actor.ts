@@ -4,6 +4,7 @@ import { Schema } from "effect"
 
 export const maxActor = 32
 export const Actor = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(maxActor))
+
 export type Actor = typeof Actor.Type
 
 // What a shell or a form gives: trimmed first, then checked.

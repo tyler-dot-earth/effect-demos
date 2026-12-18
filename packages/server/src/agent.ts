@@ -27,12 +27,14 @@ export const agentCalls = [
 // middleware, so an agent is refused exactly where a person would be.
 // Request-scoped: a Worker can't keep a server running between requests.
 export const TodosMcp = DomainAi.toMcp(TodosApi, { expose: agentCalls }).pipe(
-  Layer.provide(McpServer.layerHttpRequestScoped({
-    name: "todos",
-    version: "1.0.0",
-    path: "/mcp",
-    protocols: [McpProtocol.v2026_07_28]
-  })),
+  Layer.provide(
+    McpServer.layerHttpRequestScoped({
+      name: "todos",
+      version: "1.0.0",
+      path: "/mcp",
+      protocols: [McpProtocol.v2026_07_28]
+    })
+  ),
   // It only fails on a bad definition (a tool name too long, say): a bug, not
   // something a request can cause.
   Layer.orDie
@@ -40,4 +42,7 @@ export const TodosMcp = DomainAi.toMcp(TodosApi, { expose: agentCalls }).pipe(
 
 // For an agent in the app (LanguageModel.generateText({ toolkit })), as `me`.
 export const toolsFor = (me: Actor) =>
-  DomainAi.toToolkit(TodosApi, { expose: agentCalls, headers: Effect.succeed({ [actorHeader]: me }) })
+  DomainAi.toToolkit(TodosApi, {
+    expose: agentCalls,
+    headers: Effect.succeed({ [actorHeader]: me })
+  })
