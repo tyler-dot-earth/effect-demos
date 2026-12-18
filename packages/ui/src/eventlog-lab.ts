@@ -31,11 +31,17 @@ export class EntryCollision extends Schema.TaggedError<EntryCollision>()("EntryC
   id: Schema.String
 }) {}
 
+export const editLimit = 32
+
+// The seed and each edit write two entries, one whole task and one field entry.
+// After syncing, a device can hold all edits made on either device.
+const journalEntryLimit = 2 * (editLimit + 1)
+
 const Projection = Schema.Struct({
   whole: Schema.NullOr(Draft),
   fields: Schema.NullOr(Draft),
   entries: Schema.Array(Schema.Struct({ id: Schema.String, event: Schema.String })).check(
-    Schema.isMaxLength(66)
+    Schema.isMaxLength(journalEntryLimit)
   )
 })
 
@@ -234,8 +240,8 @@ export const ReplicaLabLive = Layer.effect(
       edit: (device, patch) =>
         Effect.gen(function* () {
           const allowed = yield* SubscriptionRef.modify(state, (s) => [
-            s.edits < 32,
-            s.edits < 32 ? { ...s, edits: s.edits + 1 } : s
+            s.edits < editLimit,
+            s.edits < editLimit ? { ...s, edits: s.edits + 1 } : s
           ])
 
           if (!allowed) {

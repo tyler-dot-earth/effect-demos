@@ -12,6 +12,7 @@ import {
   EntryCollision,
   Exchange,
   initialDraft,
+  editLimit,
   ReplicaLab,
   ReplicaLabLive,
   ReplicaState
@@ -55,7 +56,7 @@ class EditReplica extends Command.Service<EditReplica>()("EditReplica", {
                 yield* lab.edit(action.device, { done: action.done })
                 break
               case "Example":
-                if ((yield* SubscriptionRef.get(lab.state)).edits > 30) {
+                if ((yield* SubscriptionRef.get(lab.state)).edits + 2 > editLimit) {
                   break
                 }
 
@@ -63,7 +64,7 @@ class EditReplica extends Command.Service<EditReplica>()("EditReplica", {
                 yield* lab.edit("B", { done: true })
                 break
               case "Conflict": {
-                if ((yield* SubscriptionRef.get(lab.state)).edits > 30) {
+                if ((yield* SubscriptionRef.get(lab.state)).edits + 2 > editLimit) {
                   break
                 }
 
@@ -150,7 +151,7 @@ const Panel = Html.component({
       }).run(send({ _tag: "Read" }, initialDraft)),
     update: {
       Title: ($, { device, value }) =>
-        $.model.state?.edits === 32
+        ($.model.state?.edits ?? 0) >= editLimit
           ? $.model
           : $.evolve({
               [draftKey(device)]: value === $.model.state?.[device].fields?.title ? null : value,
@@ -160,7 +161,7 @@ const Panel = Html.component({
       Save: ($, { device }) => {
         const text = $.model[draftKey(device)]
 
-        if (text === null || $.model.busy || $.model.state?.edits === 32) {
+        if (text === null || $.model.busy || ($.model.state?.edits ?? 0) >= editLimit) {
           return $.model
         }
 
@@ -190,7 +191,7 @@ const Panel = Html.component({
 
         if (
           (action._tag === "Example" || action._tag === "Conflict") &&
-          ($.model.state?.edits ?? 0) > 30
+          ($.model.state?.edits ?? 0) + 2 > editLimit
         ) {
           return $.model
         }
@@ -246,7 +247,8 @@ const Panel = Html.component({
       }
 
       const dirty = model.draftA !== null || model.draftB !== null
-      const full = state.edits >= 32
+      const full = state.edits >= editLimit
+      const pairFits = state.edits + 2 <= editLimit
 
       const task = (row: typeof Draft.Type, label: string) =>
         h.div
@@ -376,7 +378,7 @@ const Panel = Html.component({
         full &&
           h.p
             .attr("role", "status")
-            .children("This world has reached 32 edits. Reset to explore more."),
+            .children(`This world has reached ${editLimit} edits. Reset to explore more.`),
         comparisonView,
         h.div.class("ev-devices").children(
           Device.literals.map((device) => {
@@ -486,10 +488,10 @@ const Panel = Html.component({
             "Save different titles on both devices before syncing. The higher entry ID wins the same field. That order is stable for the entries, but is not a guarantee about wall-clock time."
           ),
           h.button
-            .attr("disabled", busy || dirty || state.edits > 30 ? "" : undefined)
+            .attr("disabled", busy || dirty || !pairFits ? "" : undefined)
             .on("click", act({ _tag: "Conflict", base: shared.title }))
             .children("Try a title conflict"),
-          state.edits > 30 &&
+          !pairFits &&
             h.p("A title conflict needs two edit slots. Reset to try the pair together."),
           h.div
             .class("ev-order")
@@ -512,7 +514,7 @@ const Panel = Html.component({
             h.summary("Actual entry IDs and raw projection state"),
             h.pre(JSON.stringify(state, null, 2))
           ),
-          h.p(state.edits + " of 32 edits · " + state.exchanges + " exchanges")
+          h.p(`${state.edits} of ${editLimit} edits · ${state.exchanges} exchanges`)
         )
       )
     }
