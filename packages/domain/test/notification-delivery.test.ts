@@ -1,7 +1,7 @@
 import { home } from "../src/List.ts"
 import { assert, it } from "@effect/vitest"
 import { Story } from "@alchemy.run/domain/Story"
-import { Effect, Exit, Layer } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer } from "effect"
 import { Actor } from "../src/Actor.ts"
 import { TodoAdded } from "../src/AddTodo.command.ts"
 import { AnswerOffer, OfferAnswered } from "../src/AnswerOffer.command.ts"
@@ -160,4 +160,83 @@ it.effect("real handoff offers get different delivery identities even with the s
     )
     assert.deepStrictEqual(received, [handOffId(a.id, 1), handOffId(b.id, 1), handOffId(a.id, 2)])
   })
+)
+
+it.effect("a canceled queued notification never sends or waits for the active delivery", () =>
+  Effect.gen(function* () {
+    const started = yield* Deferred.make<void>()
+    const release = yield* Deferred.make<void>()
+    const canceled = yield* Deferred.make<void>()
+    const delivered: Array<string> = []
+
+    const receive = makeDemoReceiver((n) =>
+      Effect.gen(function* () {
+        yield* Deferred.succeed(started, undefined)
+        yield* Deferred.await(release)
+        delivered.push(n.deliveryKey)
+      })
+    )
+
+    yield* Effect.gen(function* () {
+      const active = yield* receive(notice).pipe(Effect.forkScoped({ startImmediately: true }))
+      yield* Deferred.await(started)
+
+      const waiter = yield* receive({ ...notice, deliveryKey: "waiting-offer" }).pipe(
+        Effect.forkScoped({ startImmediately: true })
+      )
+
+      yield* Fiber.interrupt(waiter).pipe(
+        Effect.andThen(Deferred.succeed(canceled, undefined)),
+        Effect.forkScoped({ startImmediately: true })
+      )
+      // Drain queued cancellation work without releasing the delivery or advancing time.
+      yield* Effect.withFiber((fiber) => Effect.sync(() => fiber.currentDispatcher.flush()))
+      assert.isTrue(
+        yield* Deferred.isDone(canceled),
+        "a queued send must cancel before delivery is released"
+      )
+      assert.deepStrictEqual(delivered, [])
+      yield* Deferred.succeed(release, undefined)
+      yield* Fiber.join(active)
+      yield* receive(notice)
+      assert.deepStrictEqual(delivered, [notice.deliveryKey])
+    }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)), Effect.scoped)
+  })
+)
+
+it.effect(
+  "canceling an active notification protects delivery and records its deduplication key",
+  () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const canceled = yield* Deferred.make<void>()
+      const delivered: Array<string> = []
+
+      const receive = makeDemoReceiver((n) =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(started, undefined)
+          yield* Deferred.await(release)
+          delivered.push(n.deliveryKey)
+        })
+      )
+
+      yield* Effect.gen(function* () {
+        const active = yield* receive(notice).pipe(Effect.forkScoped({ startImmediately: true }))
+        yield* Deferred.await(started)
+
+        const cancellation = yield* Fiber.interrupt(active).pipe(
+          Effect.andThen(Deferred.succeed(canceled, undefined)),
+          Effect.forkScoped({ startImmediately: true })
+        )
+
+        yield* Effect.withFiber((fiber) => Effect.sync(() => fiber.currentDispatcher.flush()))
+        assert.isFalse(yield* Deferred.isDone(canceled))
+        assert.deepStrictEqual(delivered, [])
+        yield* Deferred.succeed(release, undefined)
+        yield* Fiber.join(cancellation)
+        yield* receive(notice)
+        assert.deepStrictEqual(delivered, [notice.deliveryKey])
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)), Effect.scoped)
+    })
 )
